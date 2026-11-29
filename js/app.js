@@ -133,8 +133,11 @@
       morningUnlockWeekend: false,     /* 주말(토·일)도 잠금 — 부모님이 켜야만 주말 자동 해제 */
       morningWeekendExplicit: false,   /* 부모님이 주말 해제 토글을 직접 건드렸는지 (v96 이전 기본값 true 를 무시하려고) */
       morningUnlockDate: '',           /* 'YYYY-MM-DD' — 그날 하루만 잠금 풀기 */
-      /* 등교 시작 보너스 별을 하루 한 번만 주려고 적어 두는 곳: { '2026-11-19': { minguk: 1 } } */
+      /* 등교 시작 보너스 별을 하루 한 번만 주려고 적어 두는 곳: { '2026-11-19': { minguk: 1 } }
+         v105: 둘 다 완료 추가 별은 아이별 키와 섞이지 않게 따로 적어요
+         { '2026-11-30': { v: 1, amt: 1 } } — 두 아이 모두에게 같은 개수를 더 줍니다 */
       schoolBonus: {},
+      schoolBothBonus: {},
       /* ⚡ 포켓몬: { minguk: { cur: 4, fed: 0, dex: [] } } — fed는 먹인 별 수(레벨업 별 개수 기준) */
       pokemon: {},
       /* 🧹 정리시간 설정 (부모님이 바꿔요) */
@@ -296,6 +299,7 @@
     s.morningUnlockWeekend = s.morningWeekendExplicit ? (raw.morningUnlockWeekend === true) : false;
     s.morningUnlockDate = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.morningUnlockDate || '')) ? String(raw.morningUnlockDate) : '';
     s.schoolBonus = (raw.schoolBonus && typeof raw.schoolBonus === 'object' && !Array.isArray(raw.schoolBonus)) ? raw.schoolBonus : {};
+    s.schoolBothBonus = (raw.schoolBothBonus && typeof raw.schoolBothBonus === 'object' && !Array.isArray(raw.schoolBothBonus)) ? raw.schoolBothBonus : {};
 
     /* ⚡ 포켓몬 (예전 문서에는 없는 값이라 없으면 비워 둡니다) */
     s.pokemon = {};
@@ -2947,10 +2951,17 @@
       /* ☀️ 등교 준비 항목을 풀어서 '다 못 한' 상태가 되면 그날 받은 보너스 별도 회수 */
       var wasPrep = schoolPrepItems(childId).some(function (i) { return i.id === itemId; });
       var back = wasPrep ? revokeSchoolBonus(childId) : 0;
+      /* v105: 둘 다 완료가 풀리면 두 아이가 받았던 '둘 다 완료' 추가 별도 함께 회수
+         (다른 아이가 아직 4개를 다 마쳤다면 그 아이의 개인 보너스는 그대로 남습니다) */
+      var backBoth = wasPrep ? revokeSchoolBothBonus() : 0;
       save();
       render({ keepScroll: true });
       if (back > 0) {
-        UI.toast(childById(childId).name + ' 등교 준비가 풀려서 보너스 별 ' + back + '개도 함께 회수했어요',
+        UI.toast(childById(childId).name + ' 등교 준비가 풀려서 보너스 별 ' + back + '개' +
+          (backBoth > 0 ? '와 둘 다 완료 별 ' + backBoth + '개씩' : '') + '도 함께 회수했어요',
+          { emoji: '↩️', kind: 'warn', duration: 3600 });
+      } else if (backBoth > 0) {
+        UI.toast('둘 다 완료가 풀려서 추가 별 ' + backBoth + '개씩도 함께 회수했어요',
           { emoji: '↩️', kind: 'warn', duration: 3200 });
       } else {
         UI.toast('완료를 되돌렸어요');
@@ -4847,7 +4858,8 @@
      · '등교 시작' 버튼 → 화면 전체가 등교 준비 모드로 열립니다.
      · 오늘 등교 시간(기본 08:30)까지 남은 시간 + 남은 시간 막대 + 준비 체크리스트.
      · 체크리스트는 그 아이의 '아침 할 일'과 그대로 연동되고, 하나 누를 때 별 1개,
-       아침 할 일을 다 끝내면 하루 한 번 보너스 별 2개를 더 줍니다.
+       아침 할 일을 다 끝내면 하루 한 번 보너스 별(기본 1개)을 더 줍니다.
+       v105: 민국·이준 둘 다 끝내면 두 아이 모두에게 '둘 다 완료' 별 1개씩을 또 더 줍니다.
      ========================================================= */
   function hhmmOk(v) {
     return typeof v === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v);
@@ -4966,6 +4978,44 @@
     return amt;
   }
 
+  /* ☀️ v105: 민국·이준 '둘 다' 아침 준비를 마치면 두 아이 모두에게 한 번 더 주는 별 (1개씩).
+     개인 보너스(S.schoolBonus)와 따로 적어 두어 서로 섞이지 않아요. */
+  var SCHOOL_BOTH_BONUS = 1;
+  function schoolBothRewardStars() { return SCHOOL_BOTH_BONUS; }
+  function schoolBothBonusGiven() {
+    var t = todayKey();
+    return !!(S.schoolBothBonus && S.schoolBothBonus[t]);
+  }
+  function schoolBothBonusAmount() {
+    var t = todayKey();
+    var v = (S.schoolBothBonus && S.schoolBothBonus[t]) ? S.schoolBothBonus[t] : null;
+    if (v && typeof v === 'object') return clampNum(v.amt, 0, 20, schoolBothRewardStars());
+    if (v) return schoolBothRewardStars();
+    return 0;
+  }
+  /* 둘 다 끝났으면 두 아이 모두에게 같은 개수를 더 줍니다. 실제로 준 개수를 반환해요 (0이면 이미 줬거나 아직 둘 다 아님). */
+  function grantSchoolBothBonus() {
+    if (!schoolBothDone() || schoolBothBonusGiven()) return 0;
+    var t = todayKey();
+    var amt = schoolBothRewardStars();
+    if (amt <= 0) return 0;
+    S.schoolBothBonus = S.schoolBothBonus || {};
+    S.schoolBothBonus[t] = { v: 1, amt: amt };
+    D.children.forEach(function (c) { S.stars[c.id] = (S.stars[c.id] || 0) + amt; });
+    save();
+    return amt;
+  }
+  /* 둘 다 완료가 풀리면(한 아이가 하나라도 체크 해제) 두 아이에게서 그날 준 '둘 다 추가 별'만 회수.
+     다른 아이가 아직 4개를 다 마쳤다면 그 아이의 개인 보너스 별은 그대로 남습니다. */
+  function revokeSchoolBothBonus() {
+    if (!schoolBothBonusGiven() || schoolBothDone()) return 0;
+    var t = todayKey();
+    var amt = schoolBothBonusAmount();
+    if (amt > 0) D.children.forEach(function (c) { spendStars(c.id, amt); });
+    delete S.schoolBothBonus[t];
+    return amt;
+  }
+
   /* ---------------- 모든 탭 위 남은 시간 바 ---------------- */
   function schoolBarEl() { return document.getElementById('schoolBar'); }
   function schoolLeftBig(ms) {
@@ -5033,11 +5083,20 @@
   function schoolGrantBonuses() {
     var granted = [];
     D.children.forEach(function (c) { if (grantSchoolBonus(c.id)) granted.push(c.id); });
-    if (!granted.length) return;
+    /* v105: 둘 다 마쳤으면 개인 보너스 위에 '둘 다 완료' 별을 한 번 더 (두 아이 모두) */
+    var bothAmt = grantSchoolBothBonus();
+    if (!granted.length && !bothAmt) return;
     UI.confetti(36);
     chime();
-    UI.toast(granted.map(function (id) { return childById(id).name; }).join('·') +
-      ' 등교 준비 완료! 보너스 별 ' + schoolRewardStars() + '개 ⭐', { emoji: '🎉', kind: 'good', duration: 3800 });
+    if (bothAmt > 0 && schoolBothDone()) {
+      /* 둘 다 끝난 순간에는 한 줄로 합쳐서 알려 줘요 (개인 알림 + 둘 다 알림이 겹치지 않게) */
+      UI.toast(D.children.map(function (c) { return c.name; }).join('·') +
+        ' 둘 다 준비 완료! 둘 다 보너스 별 ' + bothAmt + '개씩 더 받았어요 ⭐',
+        { emoji: '🎉', kind: 'good', duration: 4400 });
+    } else {
+      UI.toast(granted.map(function (id) { return childById(id).name; }).join('·') +
+        ' 등교 준비 완료! 보너스 별 ' + schoolRewardStars() + '개 ⭐', { emoji: '🎉', kind: 'good', duration: 3800 });
+    }
     render({ keepScroll: true });
   }
   /* 1초마다: 남은 시간·막대 갱신 · 08:30이면 자동 종료 · 둘 다 끝이면 축하하며 종료 */
@@ -5172,6 +5231,7 @@
   function schoolWinHTML() {
     var today = todayKey();
     var stars = schoolRewardStars();
+    var bothStars = schoolBothBonusGiven() ? schoolBothBonusAmount() : 0;   /* v105 둘 다 완료 추가 별 */
     var kids = D.children.map(function (c) {
       var list = schoolPrepItems(c.id);
       var d = list.filter(function (i) { return isDone(i.id, today); }).length;
@@ -5183,7 +5243,9 @@
         '<img class="sw-pika" src="assets/pokemon/25-win.png" alt="활짝 웃는 피카추" ' +
           'onerror="this.onerror=null;this.src=\'assets/pokemon/25.png\'">' +
         '<h2 class="sw-title">등교 준비 미션 성공!</h2>' +
-        '<p class="sw-sub">보너스 별 <b>' + stars + '개</b>를 받았어요! 갈 때까지 놀아도 돼요 ✨</p>' +
+        '<p class="sw-sub">' + (bothStars > 0
+          ? '보너스 별 <b>' + stars + '개</b> + 둘 다 완료 <b>' + bothStars + '개</b> = <b>' + (stars + bothStars) + '개씩</b> 받았어요! 갈 때까지 놀아도 돼요 ✨'
+          : '보너스 별 <b>' + stars + '개</b>를 받았어요! 갈 때까지 놀아도 돼요 ✨') + '</p>' +
         '<button type="button" class="sw-play" data-act="school-play">놀러 가기 <i aria-hidden="true">▶</i></button>' +
         '<button type="button" class="sw-list" data-act="school-list">일반 목록 보기</button>' +
         '<div class="sw-kids">' + kids + '</div>' +
@@ -5219,7 +5281,7 @@
       if (v && v.date === todayKey()) return;
       localStorage.setItem(SCHOOL_PUSH_KEY, JSON.stringify({ date: todayKey(), at: Date.now() }));
     } catch (e) { return; }
-    pushToPhones('☀️ 등교 준비 완료!', '민국·이준 둘 다 아침 준비를 마쳤어요 ✨');
+    pushToPhones('☀️ 등교 준비 완료!', '민국·이준 둘 다 아침 준비를 마쳤어요 · 둘 다 별 ' + schoolBothRewardStars() + '개씩 더 ✨');
   }
 
   /* ---------------- 켜기 / 끄기 ---------------- */
@@ -7564,7 +7626,8 @@
           '<div class="field"><label>등교 시간</label><input class="input" id="edSchoolTime" type="time" value="' + esc(S.schoolTime) + '"></div>' +
           '<div class="field"><label>남은 시간 막대 시작</label><input class="input" id="edSchoolStart" type="time" value="' + esc(S.schoolStart) + '"></div>' +
         '</div>' +
-        '<div class="field"><label>등교 준비를 다 했을 때 보너스 별</label><input class="input" id="edSchoolReward" type="number" min="0" max="20" value="' + S.schoolReward + '"></div>' +
+        '<div class="field"><label>한 아이가 등교 준비를 다 했을 때 보너스 별</label><input class="input" id="edSchoolReward" type="number" min="0" max="20" value="' + S.schoolReward + '"></div>' +
+        '<p class="help" style="margin:2px 0 10px">⭐ 민국·이준 <b>둘 다</b> 준비를 마치면 두 아이 모두에게 <b>' + SCHOOL_BOTH_BONUS + '개씩</b>을 한 번 더 줘요(v105).</p>' +
         '<div class="mlock-set">' +
           '<div class="mlock-set-head"><b>⏰ 아침 할 일 자동 잠금</b><small>아이 모드에서 매일 ' + esc(morningDeadlineText()) + '부터 아침 할 일 체크가 잠겨요(주말 포함)</small></div>' +
           '<label class="sw-row"><input type="checkbox" id="edMorningLock"' + (S.morningLockEnabled !== false ? ' checked' : '') + '>' +
@@ -8310,7 +8373,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 104;            /* index.html 의 ?v=104 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 105;            /* index.html 의 ?v=105 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 
