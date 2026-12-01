@@ -6637,7 +6637,7 @@
     ((sp && sp.types) || []).forEach(function (t) {
       (PK_EGG_HINT[t] || []).forEach(function (s) { out.push(s); });
     });
-    return out;
+    return pkWithXmas(out);
   }
   /* 타입별 전용 대사 — data/pokedex.json 의 types 값(한국어) 18가지 전부.
      2타입 포켓몬은 두 타입 대사를 모두 후보에 넣어요.
@@ -6668,6 +6668,22 @@
   var PK_FEED_LINES = ['냠냠! ⭐', '고마워! ✨', '꿀맛이야! 😋', '더 줘! ⭐', '배불러~ 💛'];
   /* 별이 없는데 먹이기 버튼을 눌렀을 때 (배고파) — 별은 먹지 않아요 */
   var PK_HUNGRY_LINES = ['별이 없어! 모아 줘 ⭐', '배고파… 별 줘! ⭐', '별 하나만! 🥺', '별 모아 오면 먹을게! 🥺'];
+  /* 🎄 12월 한정 크리스마스 대사 — christmas2.js 장식과 함께 씁니다 */
+  var PK_XMAS_LINES = [
+    '메리 크리스마스! 산타 모자 잘 어울려? 🎅',
+    '눈밭에서 같이 놀자! ⛄',
+    '산타 할아버지가 별을 두고 갔어! ⭐',
+    '오늘은 눈이 와! ❄️',
+    '루돌프보다 내가 빠르지? 🦌',
+    '선물은 별로 받는 거야! 🎁'
+  ];
+  /* 12월에만 크리스마스 대사를 섞어요 */
+  function pkXmasOn() {
+    return new Date().getMonth() === 11;    /* 0=1월 … 11=12월 */
+  }
+  function pkWithXmas(list) {
+    return pkXmasOn() ? list.concat(PK_XMAS_LINES) : list;
+  }
   function pkPickLine(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
   }
@@ -6711,7 +6727,7 @@
   }
   /* 부화한 그 포켓몬만의 대사 후보 — 타입 · 분류(genus) · 기술 · 이름 */
   function pkMonLines(sp) {
-    if (!sp) return PK_MON_LINES.slice();
+    if (!sp) return pkWithXmas(PK_MON_LINES.slice());
     var out = [];
     (sp.types || []).forEach(function (t) {
       (PK_TYPE_LINES[t] || []).forEach(function (s) { out.push(s); });
@@ -6730,8 +6746,8 @@
     out.push(sp.ko + josaYa(sp.ko) + '!');
     out.push(sp.ko + josaGa(sp.ko) + ' 왔다! ⭐');
     out.push(sp.ko + '!');
-    if (!out.length) return PK_MON_LINES.slice();
-    return out;
+    if (!out.length) return pkWithXmas(PK_MON_LINES.slice());
+    return pkWithXmas(out);
   }
   /* 별을 먹였을 때 — 가끔 자기 이름을 넣어 말해요 */
   function pkFeedLine(childId) {
@@ -8373,7 +8389,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 105;            /* index.html 의 ?v=105 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 106;            /* index.html 의 ?v=106 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 

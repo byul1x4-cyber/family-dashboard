@@ -1,0 +1,772 @@
+/* =========================================================
+   우리집 다모아 · 🎄🎅 크리스마스 2차 시안 (christmas2.css)
+   ---------------------------------------------------------
+   테마: '밤눈 내리는 크리스마스 마을'
+   · 기존 styles.css / fun.css 는 건드리지 않고 이 한 장만 덧입힙니다.
+   · 배경 = 깊은 전나무 숲 밤 + 금빛·홍록 빛망울 + 눈 내림
+   · 카드 = 따뜻한 크림 종이 + 금 테두리 + 리스·선물·캔디케인 포인트
+   · 글씨는 카드 안에서만 쓰이므로 잉크색을 그대로 두어 가독성을 지킵니다.
+   ========================================================= */
+
+:root {
+  /* 밤 전나무 숲 */
+  --xn-0: #041D16;
+  --xn-1: #07291F;
+  --xn-2: #0A3327;
+  --xn-3: #0E4234;
+  --xn-4: #14603F;
+
+  /* 생생한 크리스마스 색 */
+  --xred: #D92323;
+  --xred-deep: #9A1212;
+  --xred-soft: #FBE6E2;
+  --xgreen: #12734A;
+  --xgreen-deep: #0A4A2F;
+  --xgreen-soft: #E4F4EA;
+  --xgold: #F2C244;
+  --xgold-deep: #B98314;
+  --xgold-soft: #FFF4D2;
+  --xice: #DCEBFA;
+  --xice-deep: #9FC2E0;
+
+  /* 종이 */
+  --xcream: #FFFCF4;
+  --xcream-2: #FFF7E8;
+  --xink: #3B2E23;
+  --xink-soft: #7A6552;
+  --xline: #EFDCBC;
+  --xline-2: #E2C99A;
+}
+
+/* ---------------------------------------------------------
+   ① 밤하늘 배경 — 별이 총총, 위쪽에 따뜻한 빛 번짐
+   --------------------------------------------------------- */
+body {
+  background:
+    radial-gradient(circle at 12% 6%, rgba(255, 214, 130, .20), rgba(255, 214, 130, 0) 42%),
+    radial-gradient(circle at 88% 2%, rgba(255, 110, 96, .16), rgba(255, 110, 96, 0) 40%),
+    radial-gradient(circle at 76% 42%, rgba(64, 205, 150, .13), rgba(64, 205, 150, 0) 46%),
+    radial-gradient(circle at 22% 62%, rgba(120, 170, 255, .10), rgba(120, 170, 255, 0) 44%),
+    radial-gradient(rgba(255, 250, 230, .55) 1.1px, transparent 1.4px) 0 0 / 42px 42px,
+    radial-gradient(rgba(255, 250, 230, .28) 1px, transparent 1.3px) 21px 17px / 66px 66px,
+    linear-gradient(178deg, #052019 0%, #072B21 26%, #0A3628 58%, #07271D 82%, #04190F 100%);
+  background-attachment: fixed;
+  color: var(--xink);
+}
+
+/* 눈 내리는 층 (christmas2.js 가 만듭니다) */
+.xsnow {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+}
+.xsnow i {
+  position: absolute;
+  top: -10vh;
+  display: block;
+  animation-name: xsFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.xsnow i > b {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #FFFFFF, #EAF4FF 60%, #C9DEF2 100%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, .9), 0 0 14px rgba(200, 230, 255, .55);
+  animation-name: xsSway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+.xsnow i.xf {
+  color: #F4FAFF;
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(226, 242, 255, .95), 0 0 14px rgba(180, 215, 255, .6);
+  animation-name: xsFall, xsSpin;
+  animation-timing-function: linear, linear;
+}
+@keyframes xsFall {
+  from { transform: translate3d(0, -12vh, 0); }
+  to   { transform: translate3d(0, 112vh, 0); }
+}
+@keyframes xsSway {
+  from { transform: translateX(-7px); }
+  to   { transform: translateX(7px); }
+}
+@keyframes xsSpin {
+  from { rotate: 0deg; }
+  to   { rotate: 360deg; }
+}
+
+/* ---------------------------------------------------------
+   ② 헤더 — 전나무빛 간판 + 멀티컬러 전구 가랜드
+   --------------------------------------------------------- */
+.topstack {
+  position: sticky;
+  top: 6px;
+  z-index: 40;
+  background:
+    radial-gradient(120% 80% at 50% -30%, rgba(255, 214, 130, .22), rgba(255, 214, 130, 0) 62%),
+    linear-gradient(180deg, #0F4433 0%, #0A3125 46%, #08281D 100%);
+  border: 2px solid rgba(242, 194, 68, .58);
+  border-radius: 26px;
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, .42),
+    0 2px 0 rgba(255, 255, 255, .06) inset,
+    0 0 0 5px rgba(255, 255, 255, .045) inset,
+    0 0 40px rgba(255, 200, 90, .12) inset;
+  padding: 34px 12px 11px;
+  margin: 0 0 10px;
+  overflow: hidden;
+}
+/* 전구 가랜드 — christmas2.js 가 .xgar 를 채웁니다 */
+.topstack > .xgar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 2px;
+  height: 34px;
+  pointer-events: none;
+  z-index: 2;
+}
+.xgar .xwire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.xgar .xwire path {
+  fill: none;
+  stroke: #6FA87F;
+  stroke-width: 1.6;
+}
+.xgar .xwire path + path {
+  stroke: #E9C46A;
+  stroke-width: .9;
+  stroke-dasharray: 3 5;
+  opacity: .8;
+}
+.xgar .sprig {
+  position: absolute;
+  width: 26px;
+  height: 17px;
+  transform: translate(-50%, 0) rotate(-4deg);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35));
+}
+.xgar .sprig svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.xgar .bb {
+  position: absolute;
+  width: 7px;
+  height: 10px;
+  margin-top: 4px;
+  transform: translateX(-50%);
+  border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%;
+  background: radial-gradient(circle at 34% 26%, #FFFFFF 0 10%, var(--c, #FFD24A) 44%, var(--c, #FFD24A) 100%);
+  box-shadow: 0 0 6px 1.5px var(--g, rgba(255, 210, 74, .85)), 0 0 14px 3px var(--g, rgba(255, 210, 74, .45));
+  animation: xTwinkle 3.4s ease-in-out infinite;
+}
+.xgar .bb::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3.5px;
+  width: 5px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 1.5px 1.5px 0 0;
+  background: #3F7F58;
+}
+@keyframes xTwinkle {
+  0%, 100% { opacity: 1; filter: brightness(1.06); }
+  45% { opacity: .62; filter: brightness(.82); }
+}
+
+/* 브랜드 — 금테 메달 + 🎄 */
+.brand-mark {
+  font-size: 0;
+  background: radial-gradient(circle at 38% 30%, #FFF6D8, #F2C244 62%, #C08A16 100%);
+  border: 2px solid #FFF7DE;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .22), 0 6px 14px rgba(0, 0, 0, .38), 0 0 18px rgba(255, 205, 100, .45);
+}
+.brand-mark::before {
+  content: "🎄";
+  font-size: 21px;
+  line-height: 1;
+}
+.brand-text h1 { color: #FFF6DE; text-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.brand-text h1::first-letter { color: #FFD24A; }
+.brand-text p { color: #C9E4CE; }
+
+/* 탭 — 크림 알약, 활성 탭은 금빛 */
+.tab {
+  background: rgba(255, 252, 244, .92);
+  border: 2px solid #EBD8B4;
+  color: #6B563F;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .18);
+}
+.tab:hover { background: #FFFEF8; color: #3B2E23; }
+.tab.active {
+  background: linear-gradient(160deg, #FFF3C4, #F2C244 78%);
+  border-color: #FFF6D8;
+  color: #6B4708;
+  box-shadow: 0 0 0 2px rgba(255, 246, 216, .35), 0 8px 18px rgba(242, 194, 68, .38);
+}
+.tab.has-dot::after { background: var(--xred); box-shadow: 0 0 6px rgba(217, 35, 35, .8); }
+
+/* 모드 스위치 · 그만! · 정리 */
+.mode-switch { background: rgba(6, 40, 30, .55); box-shadow: 0 0 0 1.5px rgba(242, 194, 68, .35) inset; }
+.mode-btn { color: #CFE6D2; }
+.mode-btn.active { background: linear-gradient(160deg, #FFF8E4, #F6E3B6); color: #12513A; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.mode-btn.active[data-mode="child"] { color: var(--xgreen-deep); }
+.stop-timer, .banner-btn {
+  background: linear-gradient(160deg, #FFF3EC, #FFE1D3);
+  border: 2px solid #F6B7A2;
+  color: #A3251F;
+}
+.stop-timer.running { background: #FBD0C6; }
+.topstack .qb-btn {
+  background: linear-gradient(160deg, #FFFBEA, #F5E6BC);
+  border: 2px solid #EBD08A;
+  color: #6B4A08;
+}
+
+/* 헤더 시계 */
+.topstack .clock-time { color: #FFE9AE; text-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
+.topstack .clock::before { filter: saturate(1.1); }
+.topstack .clock-date { color: #E8EED9; }
+/* 큰 시계(패드) — app 의 .clock.big 색을 덮어씀
+   fun.css 는 @media(min-width:1000px) 에서 .clock.big 의 배경·테두리를 없애고
+   숫자(.ct-num)를 진한 갈색(#4B3410)으로 그립니다. 밤 전나무 숲 위에서 묻히지 않도록
+   숫자는 밝은 크림, 오전/오후·날짜는 금빛으로 올리고 은은한 그림자를 줍니다. */
+.hero .clock.big .clock-time,
+.hero .clock.big .ct-ampm {
+  color: #F7D98E;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+}
+.hero .clock.big .ct-num {
+  color: #FFF3D0;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, .6), 0 0 26px rgba(255, 214, 120, .3);
+}
+.hero .clock.big .clock-date {
+  color: #EFE6C6;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .5);
+}
+.hero { border-top-color: rgba(242, 194, 68, .38) !important; }
+
+/* 메리 크리스마스 리본 (christmas2.js) */
+.xribbon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 8px 2px 2px;
+  padding: 5px 10px 6px;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, .22) 0 7px, rgba(255, 255, 255, 0) 7px 15px),
+    linear-gradient(180deg, #E5342B, #B81616 68%, #8E0F0F 100%);
+  border: 2px solid #FFD98A;
+  box-shadow: 0 6px 16px rgba(120, 8, 8, .35), 0 0 0 3px rgba(255, 255, 255, .22) inset;
+  color: #FFF7E2;
+  font-family: var(--font-round);
+  font-weight: 400;
+  letter-spacing: .2px;
+  line-height: 1.25;
+  text-shadow: 0 2px 4px rgba(90, 0, 0, .45);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.xribbon b { font-weight: 400; font-size: 15px; }
+.xribbon .xr-d {
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #7A4E00;
+  background: linear-gradient(180deg, #FFF3C4, #F2C244);
+  border-radius: 999px;
+  padding: 1px 7px 2px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset;
+  text-shadow: none;
+}
+.xribbon .xr-ico { font-size: 15px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+@media (max-width: 420px) {
+  .xribbon b { font-size: 13.5px; }
+  .xribbon { gap: 5px; padding: 4px 8px 5px; }
+}
+
+/* ---------------------------------------------------------
+   ③ 히어로(큰 시계) · 날씨
+   --------------------------------------------------------- */
+.hero .clock-time { color: #F7D98E; text-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
+.hero .clock-date { color: #EFE6C6; text-shadow: 0 1px 6px rgba(0, 0, 0, .45); }
+.hero-brand { color: #EAF4E9; }
+.hero-brand b { color: #FFF6DE; }
+.hero-brand .pb-ico { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .4)); }
+
+.wx-hero {
+  background:
+    radial-gradient(120% 90% at 50% -20%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(160deg, #F4FAFF, #E4F0FB 74%, #DCEBF9);
+  border: 2px solid #CFE3F7;
+  box-shadow: 0 8px 20px rgba(6, 40, 60, .28), 0 0 0 3px rgba(255, 255, 255, .5) inset;
+}
+.wx-hero .wx-h-temp { color: #1C4E60; }
+.wx-dust-col.good { background: linear-gradient(160deg, #E7F3FA, #CFE6F2); color: #21607D; }
+.wx-dust-col.normal { background: linear-gradient(160deg, #E6F5EC, #CFE9D9); color: #12603F; }
+
+/* ---------------------------------------------------------
+   ④ 카드 — 크림 종이 + 금테 + 눈 쌓인 윗면
+   --------------------------------------------------------- */
+.card {
+  background:
+    linear-gradient(180deg, #FFFFFF 0%, var(--xcream) 34%, var(--xcream-2) 100%);
+  border: 2px solid var(--xline-2);
+  box-shadow:
+    0 14px 30px rgba(2, 18, 12, .34),
+    0 0 0 4px rgba(255, 255, 255, .55) inset,
+    0 0 26px rgba(255, 206, 120, .16);
+}
+/* 카드마다 흩날리는 작은 눈송이 2개 — 글자를 가리지 않게 아주 옅게 */
+.card::before {
+  content: "❄";
+  position: absolute;
+  right: 11px;
+  bottom: 9px;
+  font-size: 13px;
+  line-height: 1;
+  color: #BBD7EA;
+  opacity: .55;
+  pointer-events: none;
+  transform: rotate(-12deg);
+}
+.card.soft-mint { background: linear-gradient(165deg, #EFFAF1, #FFFFFF 44%, var(--xcream) 100%); border-color: #CBE6D2; }
+.card.soft-coral { background: linear-gradient(165deg, #FFF1EB, #FFFFFF 44%, var(--xcream) 100%); border-color: #F6CFC0; }
+.card.soft-sky { background: linear-gradient(165deg, #EFF7FF, #FFFFFF 44%, var(--xcream) 100%); border-color: #CFE2F4; }
+.card.soft-sun { background: linear-gradient(165deg, #FFF8E0, #FFFFFF 44%, var(--xcream) 100%); border-color: #F2DDA6; }
+.card.soft-rose { background: linear-gradient(165deg, #FFF2F5, #FFFFFF 44%, var(--xcream) 100%); border-color: #F4D6DF; }
+.card.soft-lav { background: linear-gradient(165deg, #F6F3FF, #FFFFFF 44%, var(--xcream) 100%); border-color: #E1D8F2; }
+
+/* 카드 머리 — 금빛 오너먼트 아이콘 */
+.card-head .ico {
+  background: radial-gradient(circle at 36% 28%, #FFF8DD, #F2C244 68%, #D9A31F 100%);
+  border: 1.5px solid #FFF8DE;
+  box-shadow: 0 3px 9px rgba(160, 110, 20, .28), 0 0 0 2px rgba(255, 255, 255, .5) inset;
+}
+.card-head h2 { color: #33261C; }
+.card-head .sub { color: #9A8468; }
+
+/* 뱃지 */
+.badge.sun { background: linear-gradient(160deg, #FFF6D5, #F7DE9A); color: #7A5306; box-shadow: 0 1px 0 #fff inset; }
+.badge.mint { background: var(--xgreen-soft); color: var(--xgreen-deep); }
+.badge.coral { background: var(--xred-soft); color: var(--xred-deep); }
+
+/* ---------------------------------------------------------
+   ⑤ 달력 — 크림 칸 · 오늘은 산타 빨강 + 금 링
+   --------------------------------------------------------- */
+.mini-dow { color: #8A7256; }
+.mini-dow.sun { color: #C0392B; }
+.mini-dow.sat { color: #1D6B4B; }
+.mini-day {
+  background: #FFFDF6;
+  border: 1.5px solid #F2E3C9;
+  color: #55432F;
+}
+.mini-day.outside { color: #CDBCA4; background: #FFFEFA; }
+.mini-day.has-ev { background: #FFF6DE; border-color: #EBD198; }
+.mini-day.today {
+  background: linear-gradient(160deg, #E8402F, #B81616);
+  border-color: #F2C244;
+  color: #FFF8E4;
+  box-shadow: 0 6px 14px rgba(160, 20, 20, .35), 0 0 0 2px rgba(255, 255, 255, .35) inset;
+}
+.mini-day.today .mini-dot { background: #FFE6AE; }
+.mini-dot { background: var(--xgreen); }
+.mini-dot.mint { background: #2E9E6B; }
+.mini-dot.coral { background: var(--xred); }
+.mini-dot.sun { background: #D9A31F; }
+.mini-sub { color: #6E5842; }
+
+/* 🎁 12월 25일 — 선물상자 하나 */
+.mini-day.x-gift,
+.cal-day.x-gift { position: relative; }
+.mini-day.x-gift::after,
+.cal-day.x-gift::after {
+  content: "🎁";
+  position: absolute;
+  right: -3px;
+  top: -8px;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(120, 60, 0, .4));
+}
+.mini-day.x-gift.today::after,
+.cal-day.x-gift.selected::after { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
+
+/* 오늘 · 내일 일정 */
+.day-block { background: #FFFCF3; border: 1.5px dashed #EBD8B4; }
+.day-block b { color: #6E5842; }
+.day-ev { background: #FFF8E8; border: 1.5px solid #F0DDB4; }
+.day-ev .de-title { color: #4A382A; }
+
+/* ---------------------------------------------------------
+   ⑥ 아이 현황 카드 — 홍록 오너먼트
+   --------------------------------------------------------- */
+.kid-mini {
+  border: 2.5px solid #EADCC2;
+  background: linear-gradient(180deg, #FFFFFF, var(--xcream) 70%);
+  box-shadow: 0 8px 20px rgba(2, 18, 12, .28), 0 0 0 3px rgba(255, 255, 255, .5) inset;
+}
+.kid-mini.minguk {
+  border-color: #BFE0C6;
+  background: linear-gradient(150deg, #EFF9F0, #FFFFFF 62%, var(--xcream) 100%);
+}
+.kid-mini.ijun {
+  border-color: #F6D3C2;
+  background: linear-gradient(150deg, #FFF1E8, #FFFFFF 62%, var(--xcream) 100%);
+}
+.km-name { color: #33261C; }
+.km-star {
+  color: #7A5306;
+  background: linear-gradient(150deg, #FFF9E0, #F7DC93);
+  box-shadow: 0 0 0 1.5px #E9C46A inset, 0 2px 5px rgba(180, 130, 20, .28);
+}
+.km-do { background: var(--xgreen-soft); color: var(--xgreen-deep); box-shadow: 0 0 0 1.5px #C6E4D2 inset; }
+.km-pk { color: #5C6B52; }
+.km-pk b { color: var(--xgreen-deep); }
+.km-pk-line small { color: #7A6552; }
+.km-pk-bar { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 1px rgba(150, 112, 64, .16); }
+.km-pk-bar b {
+  background:
+    repeating-linear-gradient(115deg, #FFF6E6 0 4px, #E5342B 4px 8px);
+  box-shadow: 0 0 6px rgba(229, 52, 43, .35);
+}
+
+/* ---------------------------------------------------------
+   ⑦ 알림장 — 크림 종이 + 홀리 포인트
+   --------------------------------------------------------- */
+.notice-card { background: linear-gradient(180deg, #FFFFFF, #FFFDF4 46%, #FFF8E7 100%); }
+.notice-title { color: #33261C; }
+.notice-msg { background: linear-gradient(160deg, #FFF3D6, #FFE9BE); color: #6B4E22; box-shadow: 0 0 0 1.5px #F3D89B inset; }
+.notice-item { background: #FFFDF6; border: 1.5px solid #EEDCBE; }
+.notice-item.done { background: #EFF9F1; border-color: #C6E4D2; }
+.notice-item.done .notice-check { background: var(--xgreen); border-color: var(--xgreen); }
+.notice-item.done .notice-text { color: var(--xgreen-deep); text-decoration-color: #A8D6B7; }
+
+/* ---------------------------------------------------------
+   ⑧ 엄마 · 아빠 지금
+   --------------------------------------------------------- */
+.parent-sq.mom { background: linear-gradient(150deg, #FDEDE7, #FFFFFF 72%); border-color: #F2D6C8; }
+.parent-sq.dad { background: linear-gradient(150deg, #EDF5EC, #FFFFFF 72%); border-color: #D5E6D5; }
+.parent-sq .ps-name { color: #4F3D2E; }
+
+/* ---------------------------------------------------------
+   ⑨ 할 일 탭
+   --------------------------------------------------------- */
+.routine-kid.minguk { background: linear-gradient(170deg, #F0F9F1, #FFFFFF 46%); border-color: #CBE4D1; }
+.routine-kid.ijun { background: linear-gradient(170deg, #FFF2E9, #FFFFFF 46%); border-color: #F5D5C4; }
+.routine-kid .rk-head strong { color: #33261C; }
+.routine-kid .rk-done { color: #7A6552; }
+.progress { background: #F1E5D1; }
+.progress i {
+  background:
+    repeating-linear-gradient(115deg, #FFF7E8 0 5px, #1E8F5F 5px 10px);
+}
+.routine-item { background: #FFFDF6; border: 1.5px solid #EEDCBE; }
+.routine-item:hover { border-color: #E4C791; }
+.routine-item.done { background: #EFF9F1; border-color: #C9E5D4; }
+.routine-item.done .r-label { color: #14573B; }
+.routine-check.on {
+  background: linear-gradient(160deg, #22A06A, #0D6B45);
+  border-color: #FFF8E4;
+  box-shadow: 0 3px 9px rgba(13, 107, 69, .42);
+}
+.rg-head { color: #6B5540; }
+
+/* ---------------------------------------------------------
+   ⑩ 버튼 · 토스트 · 잠금 안내
+   --------------------------------------------------------- */
+.btn-primary {
+  background: linear-gradient(155deg, #1E8F5F, #0B5E3C);
+  color: #FFF8E4;
+  box-shadow: 0 8px 18px rgba(11, 94, 60, .38), 0 0 0 2px rgba(255, 255, 255, .18) inset;
+}
+.btn-sun {
+  background: linear-gradient(155deg, #F7D277, #E2AE33);
+  color: #5C3E0B;
+  box-shadow: 0 8px 18px rgba(200, 150, 40, .38), 0 0 0 2px rgba(255, 255, 255, .3) inset;
+}
+.link-btn { color: #14603F; }
+.lock-note { background: #FBF2DF; border-color: #EBD8B4; color: #6E5842; }
+
+/* 폰 헤더의 작은 나무 */
+@media (max-width: 719px) {
+  .tabrow::before {
+    content: "🎄";
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    flex: none;
+    border-radius: 50%;
+    font-size: 15px;
+    line-height: 1;
+    background: radial-gradient(circle at 38% 30%, #FFF6D8, #F2C244 62%, #C08A16 100%);
+    border: 1.5px solid #FFF7DE;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .18), 0 4px 10px rgba(0, 0, 0, .35), 0 0 16px rgba(255, 205, 100, .4);
+    margin-right: 0;
+  }
+}
+
+/* 큰 달력 */
+.cal-day { background: #FFFDF6; border-color: #F1E2C8; }
+.cal-day:hover { background: #FFF6E2; }
+.cal-day.today { border-color: #D92323; background: #FBE8E4; }
+.cal-day.today .cal-num { color: #A3251F; }
+.cal-day.selected {
+  background: linear-gradient(160deg, #E8402F, #B81616);
+  border-color: #F2C244;
+  color: #FFF8E4;
+  box-shadow: 0 6px 14px rgba(160, 20, 20, .3);
+}
+.cal-day.selected .cal-num { color: #FFF8E4; }
+
+/* =========================================================
+   ⑪ ⚡ 포켓몬 — 눈 내린 겨울 카드
+   ========================================================= */
+.pk-rules { background: linear-gradient(160deg, #FFF9E4, #FFFFFF 60%, var(--xcream) 100%); }
+.pk-rules-head b { color: #8A5A10; }
+
+.pk-card {
+  background:
+    radial-gradient(90% 60% at 100% 0%, rgba(255, 220, 140, .5), rgba(255, 220, 140, 0) 60%),
+    linear-gradient(180deg, #FFFFFF, #FFFCF3 46%, #FFF6E6 100%);
+  border-color: #E9CD96;
+  box-shadow: 0 14px 30px rgba(2, 18, 12, .34), 0 0 0 4px rgba(255, 255, 255, .6) inset, 0 0 30px rgba(255, 206, 120, .2);
+}
+.pk-card::after {
+  background: radial-gradient(circle, rgba(255, 214, 130, .6), rgba(255, 214, 130, 0) 66%);
+}
+
+/* 알·포켓몬이 서 있는 눈 언덕 */
+.pk-hero {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, .95) 0 1.6px, rgba(255, 255, 255, 0) 2px),
+    radial-gradient(circle at 62% 36%, rgba(255, 255, 255, .9) 0 1.4px, rgba(255, 255, 255, 0) 2px),
+    radial-gradient(circle at 82% 18%, rgba(255, 255, 255, .9) 0 1.3px, rgba(255, 255, 255, 0) 2px),
+    linear-gradient(180deg, #E7F3FF 0%, #F2FAFF 38%, #FFFFFF 72%, #F7FBFF 100%);
+  border: 2px solid #C9E0F5;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .6) inset, 0 8px 18px rgba(90, 130, 170, .16);
+}
+.pk-hero::after {
+  content: "";
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  bottom: -30px;
+  height: 62px;
+  border-radius: 50% 50% 0 0;
+  background: radial-gradient(58% 100% at 50% 100%, #FFFFFF 0%, #FFFFFF 66%, rgba(255, 255, 255, 0) 82%);
+  box-shadow: 0 -10px 20px rgba(186, 216, 242, .55);
+  z-index: 0;
+  pointer-events: none;
+}
+.pk-aura { background: radial-gradient(circle, rgba(255, 226, 160, .55), rgba(255, 226, 160, 0) 66%); }
+.pk-name { color: #33261C; }
+.pk-sub { color: #8A7256; }
+.pk-lv {
+  background: linear-gradient(150deg, #FFD479, #F0B232);
+  color: #5C3D05;
+  box-shadow: 0 3px 9px rgba(240, 178, 50, .4), 0 0 0 1.5px rgba(255, 255, 255, .55) inset;
+}
+/* 진행 막대 = 캔디케인 */
+.pk-bar { background: #F1E3CB; box-shadow: inset 0 2px 4px rgba(150, 120, 70, .2); }
+.pk-bar > i {
+  background:
+    repeating-linear-gradient(115deg, #FFF7E8 0 5px, #E5342B 5px 10px);
+  box-shadow: 0 0 10px rgba(229, 52, 43, .45);
+}
+.pk-progtxt { color: #8A7256; }
+.pk-star-badge { background: linear-gradient(150deg, #FFF6D0, #F7DC93); color: #7A5306; }
+.pk-feed-one {
+  background: linear-gradient(160deg, #F7D277, #E2AE33);
+  color: #4F3505;
+  border: 2px solid #FFF3CC;
+  box-shadow: 0 6px 14px rgba(200, 150, 40, .35);
+}
+.pk-feed-one.empty { background: #FFF6E4; border-color: #EBD8B4; color: #8A7256; box-shadow: none; }
+
+/* 진화 줄 */
+.pk-track { background: #FFFBF1; border: 2px dashed #EBD8B4; }
+.pk-tr.on em { color: #A3251F; }
+.pk-tr.done em { color: #14603F; }
+.pk-tr.on .pk-tr-ring { box-shadow: 0 0 0 2px #F2C244; }
+
+/* 다음 모습 */
+.pk-next { background: linear-gradient(150deg, #F2F8FF, #FFF7FB); border: 2px solid #DCE8F6; }
+.pk-next-label { color: #4C6B8A; }
+.pk-new { background: #FFF4DC; border-color: #EBD8B4; color: #7A5306; }
+.pk-choose-help { color: #6E5842; }
+.pk-mystery-egg { background: linear-gradient(170deg, #FFFDF6, #FFF4DC); border: 2px dashed #E9CD96; }
+.pk-mystery-egg b { color: #6B4A08; }
+
+/* 🏡 포켓몬 마을 — 밤 눈밭 */
+.pk-village { background: linear-gradient(180deg, #FFFFFF, #FFFCF3 60%, #FFF6E6 100%); }
+.ville-pane {
+  border: 2px solid #2E6B8C;
+  background: #0A2A3F;
+  box-shadow: 0 10px 24px rgba(4, 24, 40, .4), 0 0 0 3px rgba(255, 255, 255, .35) inset;
+}
+.ville-pane.coral { border-color: #2E6B8C; background: #0A2A3F; }
+.ville-top {
+  background: linear-gradient(180deg, #10506B, #0B3B52);
+  border-bottom: 2px solid rgba(242, 194, 68, .45);
+}
+.ville-name { color: #BFE4F5; }
+.ville-name b { color: #FFF8E4; }
+.ville-count { color: #A9D3E6; }
+
+/* 하늘 + 눈밭 기본 바탕 (JS 가 얹는 그림이 없어도 겨울로 보이게) */
+.ville-scene {
+  background:
+    radial-gradient(120% 70% at 50% 0%, #1B5A7A 0%, rgba(27, 90, 122, 0) 60%),
+    linear-gradient(180deg, #08243A 0%, #0F3A57 30%, #1D5A7C 46%, #DCEBF7 47.5%, #F7FCFF 66%, #E8F3FF 100%);
+}
+.ville-sun {
+  background: radial-gradient(circle at 38% 34%, #FFFDF2, #EDF5FF 58%, #CDE2F6);
+  box-shadow: 0 0 0 6px rgba(214, 232, 255, .18), 0 0 30px 8px rgba(198, 226, 255, .45);
+}
+.ville-cloud { background: #EAF4FF; opacity: .3; }
+.ville-cloud::before, .ville-cloud::after { background: #EAF4FF; }
+.ville-hill.h1 { background: linear-gradient(180deg, #FFFFFF, #DDEBF9); }
+.ville-hill.h2 { background: linear-gradient(180deg, #FBFEFF, #CFE2F4); }
+.ville-grass {
+  background:
+    radial-gradient(circle at 14% 26%, #FFFFFF 0 2.5px, transparent 3px),
+    radial-gradient(circle at 38% 62%, #D9EAFB 0 2.5px, transparent 3px),
+    radial-gradient(circle at 67% 34%, #FFFFFF 0 2px, transparent 2.6px),
+    radial-gradient(circle at 86% 70%, #D9EAFB 0 2.5px, transparent 3px),
+    linear-gradient(180deg, #FDFEFF 0%, #EFF7FF 60%, #E2EFFC 100%);
+  box-shadow: inset 0 8px 14px rgba(140, 175, 210, .18);
+}
+/* 겨울 마을 그림 (christmas2.js) — 하늘·지면 두 장 */
+.xville {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ville-tag {
+  color: #0F4A33;
+  background: rgba(255, 252, 244, .95);
+  box-shadow: 0 1px 3px rgba(10, 40, 60, .35);
+}
+.ville-empty b { color: #12503A; }
+.ville-empty small { color: #3F6B82; }
+.ville-empty .ve-ico { filter: drop-shadow(0 3px 5px rgba(200, 225, 245, .8)); }
+.ville-star { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .4)); }
+
+/* 도감 상자 */
+.pk-box-card { background: linear-gradient(180deg, #FFFFFF, #FFFCF3 60%, #FFF6E6 100%); }
+.bx-cell.has { border-color: #EBD8B4; background: #FFFDF6; }
+.bx-cell.partner { border-color: #F2C244; box-shadow: 0 0 0 2px #FFF1C4 inset; }
+.bx-nav .bx-name { color: #6B4A08; }
+
+/* =========================================================
+   ⑫ 🎅 산타 모자 오버레이 (christmas2.js 가 붙임)
+   --------------------------------------------------------- */
+.xhat {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 2px 3px rgba(60, 20, 20, .32));
+}
+.xhat svg { display: block; width: 100%; height: auto; }
+
+/* 큰 그림(알·포켓몬) 위 */
+.pk-art > .xhat {
+  width: 44%;
+  left: 50%;
+  top: -2%;
+  transform: translateX(-50%) rotate(-9deg);
+  animation: xHatBob 3.6s ease-in-out infinite;
+}
+/* 알은 알 그림 위에 — 모자가 동그란 알에 딱 맞게 */
+.pk-egg-art > .xhat {
+  width: 60%;
+  left: 50%;
+  top: -12%;
+  transform: translateX(-50%) rotate(-7deg);
+  animation: xHatBobEgg 3.6s ease-in-out infinite;
+}
+@keyframes xHatBobEgg {
+  0%, 100% { transform: translateX(-50%) rotate(-7deg); }
+  50% { transform: translateX(-50%) rotate(-4deg) translateY(-1.5px); }
+}
+@keyframes xHatBob {
+  0%, 100% { transform: translateX(-50%) rotate(-9deg); }
+  50% { transform: translateX(-50%) rotate(-6deg) translateY(-1.5px); }
+}
+/* 진화 줄 안의 작은 알·포켓몬 */
+.pk-tr { position: relative; }
+.pk-tr > .xhat {
+  width: 17px;
+  left: 50%;
+  top: -1px;
+  transform: translateX(-50%) rotate(-10deg);
+}
+/* 마을에서 걸어 다니는 포켓몬 */
+.ville-hop { position: relative; }
+.ville-hop > .xhat {
+  width: 52%;
+  min-width: 18px;
+  left: 50%;
+  top: -19%;
+  transform: translateX(-50%) rotate(-9deg);
+  z-index: 3;
+}
+/* 도감 상자 칸 */
+.bx-cell > .xhat {
+  width: 44%;
+  left: 50%;
+  top: -5%;
+  transform: translateX(-50%) rotate(-10deg);
+}
+/* 신비한 알 받기 큰 알 */
+.pk-mystery-emoji { position: relative; display: inline-block; line-height: 1; }
+.pk-mystery-emoji > .xhat {
+  width: 62%;
+  left: 50%;
+  top: -16%;
+  transform: translateX(-50%) rotate(-8deg);
+}
+/* 홈 미니 포켓몬 아이콘 (감싼 뒤) */
+.xpk-wrap { position: relative; display: inline-block; vertical-align: -4px; }
+.xpk-wrap > .xhat {
+  width: 11px;
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%) rotate(-10deg);
+}
+/* 홈 글 속의 🥚 알 */
+.xegg { position: relative; display: inline-block; }
+.xegg > .xhat {
+  width: 11px;
+  left: 50%;
+  top: -4.5px;
+  transform: translateX(-50%) rotate(-8deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xsnow i, .xsnow i > b, .xgar .bb, .pk-art > .xhat { animation: none !important; }
+}
