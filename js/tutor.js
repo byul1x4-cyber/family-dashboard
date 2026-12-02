@@ -136,11 +136,40 @@
 
   function enqueue(cmds) {
     const list = (cmds || [])
-      .filter(c => c && typeof c === 'object' && c.type)
-      .map(c => ({ ...c, type: String(c.type).toLowerCase() }));
+      .map(normalizeCmd)
+      .filter(c => c && c.type);
     if (!list.length) return;
     cmdQueue.push(...list);
     if (!animating) pump();
+  }
+
+  /* 모델이 보내는 이름은 조금씩 다를 수 있어(type / op / action, blocks / rect …)
+     하나로 맞춰 줍니다. 특히 blocks 는 items(block) 로 바꾸고, 뒤 N개를 묶는
+     markLast / crossLast 는 숫자로 확실히 바꿔 둡니다. */
+  function normalizeCmd(c) {
+    if (!c || typeof c !== 'object') return null;
+    const out = { ...c };
+    let type = String(out.type || out.op || out.action || '').toLowerCase().trim();
+    if (!type) return null;
+    if (type === 'blocks' || type === 'block' || type === 'cubes' || type === 'cube') {
+      type = 'items';
+      if (!out.item) out.item = 'block';
+    } else if (type === 'apples' || type === 'count' || type === 'objects') {
+      type = 'items';
+    } else if (type === 'rect' || type === 'rectangle' || type === 'square') {
+      type = 'box';
+    } else if (type === 'write' || type === 'say' || type === 'title' || type === 'label') {
+      type = 'text';
+    } else if (type === 'strike' || type === 'strikethrough') {
+      type = 'line';
+    }
+    out.type = type;
+    // 표시 개수(후미 N개) — 이름이 조금 달라도 받아 줍니다.
+    const mark = out.markLast ?? out.marklast ?? out.mark_last ?? out.markCount ?? out.mark;
+    if (mark !== undefined) out.markLast = Math.max(0, Math.round(num(mark, 0)));
+    const cross = out.crossLast ?? out.crosslast ?? out.cross_last ?? out.crossCount ?? out.cross;
+    if (cross !== undefined) out.crossLast = Math.max(0, Math.round(num(cross, 0)));
+    return out;
   }
 
   function cancelAnim() {
@@ -378,6 +407,10 @@
     const perRow = clamp(Math.round(num(cmd.perRow, Math.min(count || 1, 5))), 1, 10);
     const gapX = s * 1.32, gapY = s * 1.48;
     const shown = Math.round(count * p);
+    // 뒤에서 몇 개를 묶거나(markLast) 지울지(crossLast) — 블록을 그릴 때 쓴 바로 그
+    // 좌표로 계산해서 눈대중 없이 1px 도 틀리지 않게 표시합니다.
+    const markN = clamp(Math.round(num(cmd.markLast, 0)), 0, count);
+    const crossN = clamp(Math.round(num(cmd.crossLast, 0)), 0, count);
     ctx.shadowBlur = 0;
     for (let i = 0; i < shown; i++) {
       const col = i % perRow, row = Math.floor(i / perRow);
@@ -391,6 +424,62 @@
       drawItem(ctx, kind, s);
       ctx.restore();
     }
+
+    if (!markN && !crossN) return;
+
+    // 블록 하나가 차지하는 정확한 네모(그릴 때 쓴 공식 그대로)
+    const side = (kind === 'block' || kind === 'cube') ? s * 0.82 : s * 0.86;
+    const boxOf = (i) => {
+      const col = i % perRow, row = Math.floor(i / perRow);
+      const cx = x + col * gapX + s / 2;
+      const cy = y + row * gapY + s / 2;
+      return { l: cx - side / 2, t: cy - side / 2, r: cx + side / 2, b: cy + side / 2 };
+    };
+    const orange = (theme().colors && theme().colors.orange) || '#ffb066';
+    const lw = Math.max(3.5, s * 0.085);
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = orange;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+
+    // markLast: 뒤 N개를 하나로 묶은 주황 네모 (첫 블록이 나타난 뒤부터 점점 진하게)
+    if (markN > 0) {
+      const first = count - markN;
+      const bs = [];
+      for (let i = first; i < count; i++) bs.push(boxOf(i));
+      const l = Math.min(...bs.map(b => b.l)), t = Math.min(...bs.map(b => b.t));
+      const r = Math.max(...bs.map(b => b.r)), b = Math.max(...bs.map(b => b.b));
+      const alpha = clamp((shown - first) / Math.min(markN, 2), 0, 1);
+      if (alpha > 0) {
+        ctx.globalAlpha = alpha;
+        const pad = lw * 0.9;
+        rr(ctx, l - pad, t - pad, (r - l) + pad * 2, (b - t) + pad * 2, Math.max(6, s * 0.18));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // crossLast: 뒤 N개에 하나씩 X 빗금
+    if (crossN > 0) {
+      const first = count - crossN;
+      const inset = side * 0.06;
+      ctx.lineWidth = Math.max(4.5, s * 0.11);
+      for (let i = first; i < count; i++) {
+        const pop = clamp(p * count - i, 0, 1);
+        if (pop <= 0.35) continue;
+        const b = boxOf(i);
+        ctx.globalAlpha = clamp((pop - 0.35) / 0.65, 0, 1);
+        ctx.beginPath();
+        ctx.moveTo(b.l + inset, b.t + inset);
+        ctx.lineTo(b.r - inset, b.b - inset);
+        ctx.moveTo(b.r - inset, b.t + inset);
+        ctx.lineTo(b.l + inset, b.b - inset);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
 
   function drawItem(ctx, kind, s) {
@@ -883,6 +972,10 @@
 - 문제·식은 text 로 크게 (예: "7 + 5 = ?"). 아이가 답할 자리는 ? 로 남기거나 box 로 비워 둬.
 - 강조는 circle(동그라미), underline(밑줄), box(네모). 색은 white/yellow/pink/green/blue/orange.
 - 개수 세기는 items (item: apple, block, star, ball, stick / count, perRow, size).
+- [아주 중요] 세어 놓은 블록·사물 중 몇 개를 묶어 보이거나 지울 때는 box·line·circle 좌표를 눈대중으로 찍지 마. 반드시 items 명령에 markLast(뒤에서 몇 개를 묶을지) 또는 crossLast(뒤에서 몇 개에 X표)를 써. 그러면 블록을 그린 그 자리에 정확히 맞춰 그려 줘.
+  예: 블록 9개 중 뒤 4개를 묶어 보이기 → {"type":"items","x":110,"y":230,"item":"block","count":9,"perRow":9,"size":52,"markLast":4}
+  예: 블록 9개 중 뒤 4개를 지우기 → {"type":"items","x":110,"y":230,"item":"block","count":9,"perRow":9,"size":52,"crossLast":4}
+  한 줄로 나란한 블록을 셀 때는 perRow 를 count 와 같게(예: 9개면 perRow 9) 해서 줄을 흘트리지 마.
 - 시계는 clock (x, y, r, hour, minute). 단계 안내는 step (n, text). 화살표는 arrow, 세로선은 vline.
 - 새로 설명을 시작할 때는 clear 를 맨 앞에. 판서는 한 번에 8개 이하.
 - 아래쪽(y 300~580)은 민국이가 쓰는 자리야. 네 판서는 위쪽 위주로, 겹치지 않게.
