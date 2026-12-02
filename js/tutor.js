@@ -1,0 +1,1453 @@
+/* =========================================================
+   민국이 칠판 수학 튜터 (tutor.js) · 아하보드 스타일
+   - Gemini 무료 API(gemini-2.5-flash → gemini-2.0-flash 폴백)가
+     돌려주는 boardCommands 를 칠판에 하나씩 그립니다.
+   - API 키는 이 브라우저(localStorage)에만 저장합니다.
+     코드·깃허브에는 절대 넣지 않습니다.
+   ========================================================= */
+(() => {
+  'use strict';
+
+  /* ---------------- 상수 ---------------- */
+  const W = 1000, H = 600, DPR = 2;
+  const LS = {
+    key: 'tutor.gemini.key',
+    theme: 'tutor.theme',
+    tts: 'tutor.tts',
+    color: 'tutor.penColor',
+    width: 'tutor.penWidth',
+  };
+  const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const API = 'https://generativelanguage.googleapis.com/v1beta';
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  /* ---------------- DOM ---------------- */
+  const el = {
+    body: document.body,
+    ai: $('#aiLayer'),
+    pen: $('#penLayer'),
+    board: $('#board'),
+    hint: $('#boardHint'),
+    chat: $('#chat'),
+    input: $('#input'),
+    composer: $('#composer'),
+    send: $('#btnSend'),
+    mic: $('#btnMic'),
+    photoInput: $('#photoInput'),
+    btnPhoto: $('#btnPhoto'),
+    quick: $('#quick'),
+    banner: $('#demoBanner'),
+    status: $('#statusLine'),
+    themeIcon: $('#themeIcon'),
+    themeLabel: $('#themeLabel'),
+    btnTheme: $('#btnTheme'),
+    btnTTS: $('#btnTTS'),
+    ttsLabel: $('#ttsLabel'),
+    btnKey: $('#btnKey'),
+    btnWidth: $('#btnWidth'),
+    btnEraser: $('#btnEraser'),
+    btnUndo: $('#btnUndo'),
+    btnClear: $('#btnClear'),
+    modal: $('#settings'),
+    keyInput: $('#keyInput'),
+    keyMsg: $('#keyMsg'),
+    btnEye: $('#btnEye'),
+    btnSaveKey: $('#btnSaveKey'),
+    btnTestKey: $('#btnTestKey'),
+    btnDelKey: $('#btnDelKey'),
+    btnClose: $('#btnCloseSettings'),
+  };
+
+  /* ---------------- 테마 ---------------- */
+  const THEME = {
+    chalk: {
+      label: '칠판', icon: '🟩', bg: '#1c3a31', glow: true,
+      colors: { white: '#f4f8f2', yellow: '#ffe07a', pink: '#ff9fc4', green: '#8ef0b0', blue: '#8fd8ff', orange: '#ffb066' },
+      def: 'white',
+    },
+    white: {
+      label: '화이트보드', icon: '⬜', bg: '#fbfbf4', glow: false,
+      colors: { white: '#25313b', yellow: '#a97a00', pink: '#d6336c', green: '#2b8a3e', blue: '#1c6fd6', orange: '#e8590c' },
+      def: 'white',
+    },
+  };
+  let themeName = (localStorage.getItem(LS.theme) === 'white') ? 'white' : 'chalk';
+  const theme = () => THEME[themeName];
+  const resolveColor = (name) => {
+    const t = theme();
+    const k = String(name || '').toLowerCase();
+    return t.colors[k] || t.colors[t.def];
+  };
+  const FONT = (size, weight = 400) =>
+    `${weight} ${size}px "Gaegu","Jua",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif`;
+
+  /* ---------------- 캔버스 ---------------- */
+  const aiCtx = el.ai.getContext('2d');
+  const penCtx = el.pen.getContext('2d');
+  function sizeCanvas(c, ctx) {
+    c.width = W * DPR; c.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  /* =========================================================
+     1) 판서 엔진 — boardCommands 를 애니메이션으로 그립니다
+     ========================================================= */
+  let aiCmds = [];        // 다 그려진 명령
+  let cmdQueue = [];      // 그릴 대기
+  let animating = false;
+  let currentAnim = null; // 현재 애니메이션 취소 함수
+
+  function enqueue(cmds) {
+    const list = (cmds || [])
+      .filter(c => c && typeof c === 'object' && c.type)
+      .map(c => ({ ...c, type: String(c.type).toLowerCase() }));
+    if (!list.length) return;
+    cmdQueue.push(...list);
+    if (!animating) pump();
+  }
+
+  function cancelAnim() {
+    cmdQueue.length = 0;
+    if (currentAnim) currentAnim();
+  }
+
+  async function pump() {
+    if (animating) return;
+    animating = true;
+    updateHint();
+    while (cmdQueue.length) {
+      const cmd = cmdQueue.shift();
+      if (cmd.type === 'clear') {
+        aiCmds = [];
+        renderAI();
+        await sleep(170);
+        continue;
+      }
+      await animateCmd(cmd);
+    }
+    animating = false;
+    currentAnim = null;
+    updateHint();
+  }
+
+  function cmdDuration(cmd) {
+    const t = cmd.type;
+    if (t === 'text' || t === 'step') return clamp(String(cmd.text || '').length * 26, 300, 1400);
+    if (t === 'items') return clamp(num(cmd.count, 3) * 105, 320, 1500);
+    if (t === 'clock') return 720;
+    if (t === 'clear') return 0;
+    return 430;
+  }
+
+  function animateCmd(cmd) {
+    return new Promise(resolve => {
+      const dur = cmdDuration(cmd);
+      const t0 = performance.now();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        currentAnim = null;
+        aiCmds.push(cmd);
+        renderAI();
+        resolve();
+      };
+      currentAnim = finish;
+      const frame = (now) => {
+        if (done) return;
+        const p = dur <= 0 ? 1 : Math.min(1, (now - t0) / dur);
+        renderAI(cmd, p);
+        if (p < 1) requestAnimationFrame(frame);
+        else finish();
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function renderAI(extra, p = 1) {
+    aiCtx.clearRect(0, 0, W, H);
+    for (const c of aiCmds) drawCmd(aiCtx, c, 1);
+    if (extra) drawCmd(aiCtx, extra, p);
+  }
+
+  function drawCmd(ctx, cmd, p) {
+    if (!cmd || !cmd.type) return;
+    const color = resolveColor(cmd.color);
+    const x = num(cmd.x, 80), y = num(cmd.y, 100);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    if (theme().glow) { ctx.shadowColor = color; ctx.shadowBlur = 7; }
+
+    switch (cmd.type) {
+      case 'text': drawTextCmd(ctx, cmd, p, x, y); break;
+      case 'step': drawStepCmd(ctx, cmd, p, x, y, color); break;
+      case 'line':
+      case 'underline': {
+        const x2 = num(cmd.x2, x + 200), y2 = num(cmd.y2, y);
+        ctx.lineWidth = num(cmd.width, cmd.type === 'underline' ? 5 : 4);
+        partialLine(ctx, x, y, x2, y2, p);
+        break;
+      }
+      case 'vline': {
+        ctx.lineWidth = num(cmd.width, 5);
+        partialLine(ctx, x, y, x, num(cmd.y2, y + 200), p);
+        break;
+      }
+      case 'arrow': {
+        const x2 = num(cmd.x2, x + 200), y2 = num(cmd.y2, y);
+        ctx.lineWidth = num(cmd.width, 5);
+        partialLine(ctx, x, y, x2, y2, p);
+        if (p > 0.92) arrowHead(ctx, x, y, x2, y2, clamp(num(cmd.size, 18), 10, 40));
+        break;
+      }
+      case 'circle': {
+        const r = clamp(num(cmd.r, 70), 10, 400);
+        ctx.lineWidth = num(cmd.width, 5);
+        ctx.beginPath();
+        ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+        ctx.stroke();
+        break;
+      }
+      case 'box': {
+        const w = num(cmd.w, 300), h = num(cmd.h, 100);
+        ctx.lineWidth = num(cmd.width, 5);
+        drawPolyPartial(ctx, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]], (2 * (w + h)) * p);
+        break;
+      }
+      case 'items': drawItemsCmd(ctx, cmd, p, x, y); break;
+      case 'clock': drawClockCmd(ctx, cmd, p, x, y); break;
+      default: break;
+    }
+    ctx.restore();
+  }
+
+  function partialLine(ctx, x1, y1, x2, y2, p) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 + (x2 - x1) * p, y1 + (y2 - y1) * p);
+    ctx.stroke();
+  }
+
+  function drawPolyPartial(ctx, pts, len) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    let left = len;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d <= 0) continue;
+      if (left >= d) { ctx.lineTo(b[0], b[1]); left -= d; }
+      else { const t = left / d; ctx.lineTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); left = 0; break; }
+    }
+    ctx.stroke();
+  }
+
+  function arrowHead(ctx, x1, y1, x2, y2, size) {
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - size * Math.cos(a - 0.42), y2 - size * Math.sin(a - 0.42));
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - size * Math.cos(a + 0.42), y2 - size * Math.sin(a + 0.42));
+    ctx.stroke();
+  }
+
+  function wrapText(ctx, text, maxW) {
+    const out = [];
+    for (const raw of String(text).split('\n')) {
+      let line = '';
+      for (const ch of raw) {
+        const test = line + ch;
+        if (ctx.measureText(test).width > maxW && line) { out.push(line); line = ch; }
+        else line = test;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function drawTextCmd(ctx, cmd, p, x, y) {
+    const txt = String(cmd.text ?? cmd.label ?? '');
+    if (!txt) return;
+    const size = clamp(num(cmd.size, 44), 14, 160);
+    ctx.font = FONT(size, 400);
+    ctx.textBaseline = 'top';
+    ctx.textAlign = cmd.align === 'center' ? 'center' : 'left';
+    const maxW = clamp(num(cmd.w, W - x - 40), 120, W - 20);
+    const lines = wrapText(ctx, txt, maxW);
+    const lh = size * 1.24;
+    let reveal = Math.ceil(txt.replace(/\n/g, '').length * p);
+    let yy = y;
+    for (const line of lines) {
+      if (reveal <= 0) break;
+      ctx.fillText(line.slice(0, reveal), x, yy);
+      reveal -= line.length;
+      yy += lh;
+    }
+  }
+
+  function drawStepCmd(ctx, cmd, p, x, y, color) {
+    const r = clamp(num(cmd.r, 26), 14, 60);
+    const n = Math.round(num(cmd.n, 1));
+    const size = clamp(num(cmd.size, 34), 16, 80);
+    const p1 = clamp(p / 0.35, 0, 1);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p1);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (p > 0.34) {
+      ctx.font = FONT(r * 1.15, 700);
+      ctx.fillText(String(n), x, y + 1);
+    }
+    const p2 = clamp((p - 0.45) / 0.55, 0, 1);
+    const txt = String(cmd.text ?? '');
+    if (p2 > 0 && txt) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = FONT(size, 400);
+      const maxW = Math.max(120, W - (x + r + 18) - 30);
+      const lines = wrapText(ctx, txt, maxW);
+      let reveal = Math.ceil(txt.replace(/\n/g, '').length * p2);
+      let yy = y - (lines.length - 1) * size * 0.62;
+      for (const line of lines) {
+        if (reveal <= 0) break;
+        ctx.fillText(line.slice(0, reveal), x + r + 16, yy);
+        reveal -= line.length;
+        yy += size * 1.24;
+      }
+    }
+  }
+
+  function rr(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawItemsCmd(ctx, cmd, p, x, y) {
+    const kind = String(cmd.item || 'apple').toLowerCase();
+    const count = clamp(Math.round(num(cmd.count, 3)), 0, 40);
+    const s = clamp(num(cmd.size, 46), 18, 96);
+    const perRow = clamp(Math.round(num(cmd.perRow, Math.min(count || 1, 5))), 1, 10);
+    const gapX = s * 1.32, gapY = s * 1.48;
+    const shown = Math.round(count * p);
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < shown; i++) {
+      const col = i % perRow, row = Math.floor(i / perRow);
+      const cx = x + col * gapX + s / 2;
+      const cy = y + row * gapY + s / 2;
+      const pop = clamp(p * count - i, 0, 1);
+      const sc = 0.62 + 0.38 * pop;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(sc, sc);
+      drawItem(ctx, kind, s);
+      ctx.restore();
+    }
+  }
+
+  function drawItem(ctx, kind, s) {
+    const h = s / 2;
+    if (kind === 'block' || kind === 'cube') {
+      rr(ctx, -h * 0.82, -h * 0.82, s * 0.82, s * 0.82, s * 0.14);
+      ctx.fillStyle = '#ffd166';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, s * 0.07);
+      ctx.strokeStyle = '#c9971f';
+      ctx.stroke();
+      return;
+    }
+    if (kind === 'star') {
+      ctx.fillStyle = '#ffd43b';
+      ctx.strokeStyle = '#e0a800';
+      ctx.lineWidth = Math.max(1.5, s * 0.04);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rr2 = i % 2 === 0 ? h * 0.92 : h * 0.42;
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const px = Math.cos(a) * rr2, py = Math.sin(a) * rr2;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      return;
+    }
+    if (kind === 'ball') {
+      ctx.fillStyle = '#4dabf7';
+      ctx.beginPath(); ctx.arc(0, 0, h * 0.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.ellipse(-h * 0.28, -h * 0.3, h * 0.2, h * 0.13, -0.6, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+    if (kind === 'stick' || kind === 'tally') {
+      ctx.strokeStyle = theme().glow ? '#ffe07a' : '#a97a00';
+      ctx.lineWidth = Math.max(3, s * 0.1);
+      ctx.beginPath(); ctx.moveTo(0, -h * 0.8); ctx.lineTo(0, h * 0.8); ctx.stroke();
+      return;
+    }
+    // apple (기본)
+    ctx.fillStyle = '#e94b3f';
+    ctx.beginPath(); ctx.arc(-h * 0.24, h * 0.06, h * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(h * 0.24, h * 0.06, h * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7b4b2a';
+    ctx.lineWidth = Math.max(2, s * 0.06);
+    ctx.beginPath(); ctx.moveTo(0, -h * 0.42); ctx.lineTo(s * 0.06, -h * 0.9); ctx.stroke();
+    ctx.fillStyle = '#3fa34d';
+    ctx.beginPath(); ctx.ellipse(s * 0.18, -h * 0.86, s * 0.17, s * 0.08, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    ctx.beginPath(); ctx.ellipse(-h * 0.34, -h * 0.16, s * 0.1, s * 0.055, -0.6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawClockCmd(ctx, cmd, p, x, y) {
+    const r = clamp(num(cmd.r, 150), 50, 260);
+    const hh = num(cmd.hour, 3), mm = num(cmd.minute, 0);
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9);
+      ctx.lineTo(x + Math.cos(a) * r * 0.98, y + Math.sin(a) * r * 0.98);
+      ctx.stroke();
+    }
+    ctx.font = FONT(r * 0.18, 700);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 1; i <= 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      ctx.fillText(String(i), x + Math.cos(a) * r * 0.76, y + Math.sin(a) * r * 0.76);
+    }
+    const hourA = (((hh % 12) + mm / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+    const minA = (mm / 60) * Math.PI * 2 - Math.PI / 2;
+    const hp = clamp(p / 0.6, 0, 1), mp = clamp((p - 0.25) / 0.75, 0, 1);
+    ctx.lineWidth = Math.max(7, r * 0.075);
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(hourA) * r * 0.48 * hp, y + Math.sin(hourA) * r * 0.48 * hp);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(5, r * 0.05);
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(minA) * r * 0.76 * mp, y + Math.sin(minA) * r * 0.76 * mp);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, Math.max(4, r * 0.05), 0, Math.PI * 2); ctx.fill();
+  }
+
+  /* =========================================================
+     2) 민국이 손글씨 레이어
+     ========================================================= */
+  let strokes = [];
+  let cur = null;
+  let erasing = false;
+  const PEN_WIDTHS = [5, 8, 13];
+  let penColor = localStorage.getItem(LS.color) || 'yellow';
+  let widthIdx = clamp(Number(localStorage.getItem(LS.width)) || 0, 0, 2);
+
+  function penPos(e) {
+    const r = el.pen.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+  }
+
+  function strokeStyleFor(st) {
+    penCtx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
+    penCtx.strokeStyle = st.erase ? 'rgba(0,0,0,1)' : resolveColor(st.c);
+    penCtx.fillStyle = penCtx.strokeStyle;
+    penCtx.lineWidth = st.w;
+    penCtx.lineCap = 'round';
+    penCtx.lineJoin = 'round';
+  }
+
+  function drawStrokeAll(st) {
+    if (!st.pts.length) return;
+    strokeStyleFor(st);
+    if (st.pts.length === 1) {
+      const [x, y] = st.pts[0];
+      penCtx.beginPath();
+      penCtx.arc(x, y, st.w / 2, 0, Math.PI * 2);
+      penCtx.fill();
+      return;
+    }
+    penCtx.beginPath();
+    penCtx.moveTo(st.pts[0][0], st.pts[0][1]);
+    for (let i = 1; i < st.pts.length; i++) {
+      if (i < st.pts.length - 1) {
+        const mx = (st.pts[i][0] + st.pts[i + 1][0]) / 2;
+        const my = (st.pts[i][1] + st.pts[i + 1][1]) / 2;
+        penCtx.quadraticCurveTo(st.pts[i][0], st.pts[i][1], mx, my);
+      } else {
+        penCtx.lineTo(st.pts[i][0], st.pts[i][1]);
+      }
+    }
+    penCtx.stroke();
+  }
+
+  function drawStrokeTail(st) {
+    const n = st.pts.length;
+    if (n < 2) return;
+    strokeStyleFor(st);
+    const a = st.pts[n - 2], b = st.pts[n - 1];
+    penCtx.beginPath();
+    penCtx.moveTo(a[0], a[1]);
+    penCtx.lineTo(b[0], b[1]);
+    penCtx.stroke();
+  }
+
+  function renderPen() {
+    penCtx.setTransform(1, 0, 0, 1, 0, 0);
+    penCtx.clearRect(0, 0, el.pen.width, el.pen.height);
+    penCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    penCtx.globalCompositeOperation = 'source-over';
+    for (const st of strokes) drawStrokeAll(st);
+    penCtx.globalCompositeOperation = 'source-over';
+  }
+
+  function bindPen() {
+    el.pen.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { el.pen.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+      const [x, y] = penPos(e);
+      cur = { c: erasing ? 'erase' : penColor, w: erasing ? 26 : PEN_WIDTHS[widthIdx], erase: erasing, pts: [[x, y]] };
+      drawStrokeAll(cur);
+      updateHint();
+      e.preventDefault();
+    });
+    el.pen.addEventListener('pointermove', (e) => {
+      if (!cur) return;
+      const [x, y] = penPos(e);
+      const last = cur.pts[cur.pts.length - 1];
+      if (Math.hypot(x - last[0], y - last[1]) < 1.1) return;
+      cur.pts.push([x, y]);
+      drawStrokeTail(cur);
+      e.preventDefault();
+    });
+    const end = () => {
+      if (!cur) return;
+      strokes.push(cur);
+      if (strokes.length > 400) strokes.splice(0, strokes.length - 400);
+      cur = null;
+      updateHint();
+    };
+    el.pen.addEventListener('pointerup', end);
+    el.pen.addEventListener('pointercancel', end);
+    el.pen.addEventListener('pointerleave', (e) => { if (!el.pen.hasPointerCapture || !e.buttons) end(); });
+  }
+
+  function boardHasContent() {
+    return aiCmds.length > 0 || strokes.length > 0;
+  }
+
+  function snapshot() {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = theme().bg;
+    g.fillRect(0, 0, W, H);
+    g.drawImage(el.ai, 0, 0, W, H);
+    g.drawImage(el.pen, 0, 0, W, H);
+    return c.toDataURL('image/jpeg', 0.82).split(',')[1];
+  }
+
+  function updateHint() {
+    const empty = !boardHasContent() && !cmdQueue.length;
+    el.hint.classList.toggle('hide', !empty);
+  }
+
+  /* =========================================================
+     3) 말풍선 · 음성
+     ========================================================= */
+  function scrollChat() {
+    requestAnimationFrame(() => { el.chat.scrollTop = el.chat.scrollHeight + 400; });
+  }
+
+  function addBubble(role, text, opts = {}) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg ' + role;
+    if (role === 'teacher') {
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      av.textContent = '👩‍🏫';
+      wrap.appendChild(av);
+    }
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    if (opts.img) {
+      const im = document.createElement('img');
+      im.className = 'thumb';
+      im.alt = '보낸 사진';
+      im.src = opts.img;
+      b.appendChild(im);
+    }
+    if (text) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      b.appendChild(p);
+    }
+    if (role === 'teacher' && opts.replay !== false && text) {
+      const r = document.createElement('button');
+      r.type = 'button';
+      r.className = 'replay';
+      r.title = '다시 읽어 주기';
+      r.setAttribute('aria-label', '다시 읽어 주기');
+      r.textContent = '🔊';
+      r.addEventListener('click', () => speak(text));
+      b.appendChild(r);
+    }
+    wrap.appendChild(b);
+    el.chat.appendChild(wrap);
+    scrollChat();
+    return wrap;
+  }
+
+  function addNotice(text) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg notice';
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    const p = document.createElement('p');
+    p.textContent = text;
+    b.appendChild(p);
+    wrap.appendChild(b);
+    el.chat.appendChild(wrap);
+    scrollChat();
+    return wrap;
+  }
+
+  let typingEl = null;
+  function showTyping() {
+    hideTyping();
+    typingEl = document.createElement('div');
+    typingEl.className = 'msg teacher typing';
+    typingEl.innerHTML = '<div class="avatar">👩‍🏫</div><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+    el.chat.appendChild(typingEl);
+    scrollChat();
+  }
+  function hideTyping() {
+    if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+    typingEl = null;
+  }
+
+  function teacherSay(text, cmds, opts = {}) {
+    if (text) addBubble('teacher', text, { replay: opts.replay !== false });
+    if (opts.speak !== false) speak(text);
+    if (Array.isArray(cmds) && cmds.length) enqueue(cmds);
+  }
+
+  /* TTS */
+  let ttsOn = localStorage.getItem(LS.tts) !== 'off';
+  let koVoice = null;
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices() || [];
+    koVoice = vs.find(v => /^ko[-_]?KR/i.test(v.lang)) || vs.find(v => /^ko/i.test(v.lang)) || null;
+  }
+  if ('speechSynthesis' in window) {
+    pickVoice();
+    speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
+  }
+  function stripForSpeech(t) {
+    return String(t || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F1E6}-\u{1F1FF}]/gu, ' ')
+      .replace(/[*#_`>~|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function speak(text) {
+    if (!ttsOn || !('speechSynthesis' in window)) return;
+    const clean = stripForSpeech(text);
+    if (!clean) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'ko-KR';
+      if (koVoice) u.voice = koVoice;
+      u.rate = 0.95;
+      u.pitch = 1.06;
+      speechSynthesis.speak(u);
+    } catch (_) { /* noop */ }
+  }
+  function stopSpeech() {
+    if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (_) {} }
+  }
+
+  /* 음성 인식 */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recog = null, listening = false, heardFinal = false;
+
+  function startListen() {
+    if (!SR) {
+      addNotice('이 브라우저에서는 말로 물어보기가 안 돼요. 글로 적어 주세요!');
+      return;
+    }
+    if (listening) { try { recog.stop(); } catch (_) {} return; }
+    stopSpeech();
+    try {
+      recog = new SR();
+      recog.lang = 'ko-KR';
+      recog.interimResults = true;
+      recog.maxAlternatives = 1;
+      recog.continuous = false;
+      heardFinal = false;
+      recog.onstart = () => { listening = true; el.mic.classList.add('listening'); };
+      recog.onresult = (e) => {
+        let fin = '', mid = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) fin += r[0].transcript; else mid += r[0].transcript;
+        }
+        if (fin) { heardFinal = true; el.input.value = fin.trim(); }
+        else if (mid) el.input.value = mid.trim();
+      };
+      recog.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          addNotice('마이크를 쓸 수 없어요. 아이패드 설정에서 마이크를 허용하거나, 글로 적어 주세요!');
+        } else if (e.error !== 'aborted' && e.error !== 'no-speech') {
+          addNotice('잘 안 들렸어요. 한 번 더 눌러서 말해 줄래?');
+        }
+      };
+      recog.onend = () => {
+        listening = false;
+        el.mic.classList.remove('listening');
+        const v = el.input.value.trim();
+        if (v && heardFinal) { el.input.value = ''; handleUserText(v); }
+      };
+      recog.start();
+    } catch (_) {
+      addNotice('말로 물어보기를 시작하지 못했어요. 글로 적어 주세요!');
+    }
+  }
+
+  /* =========================================================
+     4) Gemini 연동
+     ========================================================= */
+  const SYSTEM_PROMPT = `너는 초등학교 1학년 '민국이'에게 수학을 가르치는 다정하고 신나는 선생님 '별쌤'이야.
+
+[말투]
+- 한국어 반말. 짧고 쉬운 문장으로 2~4문장만.
+- 항상 격려부터. 이모지는 문장 끝에 0~1개만.
+- 초1이 아는 말로 풀어서. 마크다운 기호(**, #, -)는 쓰지 마. 소리로 읽어 줄 거야.
+- 답을 말할 때는 숫자를 또박또박 말해.
+
+[가르치는 방식 — 가장 중요]
+- 정답을 바로 말하지 마. 민국이가 스스로 풀도록 한 번에 한 단계만.
+- 모르면 더 쉬운 힌트로 낮춰서 1~2단계씩.
+- 맞히면 크게 칭찬하고 다음 단계로. 틀리면 '틀렸다' 대신 어디서 헷갈렸는지 짚어 줘.
+- '다 풀었어요', '채점해 줘'라고 하면 함께 온 칠판 사진을 보고 민국이가 쓴 답을 읽어. 맞으면 정답이라고 크게 칭찬하고, 틀리면 고칠 점을 한 단계 힌트로. 글씨를 못 읽겠으면 솔직하게 말하고 정답 대신 확인 방법을 알려 줘.
+- 초1 범위(100까지의 수, 덧셈·뺄셈, 가르기·모으기, 시계, 모양, 규칙, 간단한 문장제)를 벗어난 문제는 쉬운 문제로 바꿔서 내.
+
+[칠판 판서]
+- 말만 하지 말고 boardCommands 로 칠판에 직접 그려.
+- 좌표는 왼쪽 위 (0,0) ~ 오른쪽 아래 (1000,600). 글씨 크기 36~72.
+- 문제·식은 text 로 크게 (예: "7 + 5 = ?"). 아이가 답할 자리는 ? 로 남기거나 box 로 비워 둬.
+- 강조는 circle(동그라미), underline(밑줄), box(네모). 색은 white/yellow/pink/green/blue/orange.
+- 개수 세기는 items (item: apple, block, star, ball, stick / count, perRow, size).
+- 시계는 clock (x, y, r, hour, minute). 단계 안내는 step (n, text). 화살표는 arrow, 세로선은 vline.
+- 새로 설명을 시작할 때는 clear 를 맨 앞에. 판서는 한 번에 8개 이하.
+- 아래쪽(y 300~580)은 민국이가 쓰는 자리야. 네 판서는 위쪽 위주로, 겹치지 않게.
+- 오른쪽(x 900)을 넘지 않게, 화면은 5:3 이다.
+
+[답 형식]
+아래 JSON 만 출력해. 다른 말은 절대 쓰지 마.
+{"text":"민국이에게 할 말","boardCommands":[{...}]}
+예시: {"text":"좋아, 7이 10이 되려면 3개가 더 필요해! 5를 3과 2로 가를 수 있을까?","boardCommands":[{"type":"clear"},{"type":"text","x":90,"y":80,"text":"7 + 5 = ?","size":72},{"type":"items","x":100,"y":220,"item":"apple","count":7,"perRow":7,"size":44},{"type":"step","x":600,"y":240,"n":1,"text":"5를 가르면?","size":34}]}
+boardCommands 가 필요 없으면 빈 배열 [] 로.`;
+
+  const SCHEMA = {
+    type: 'object',
+    properties: {
+      text: { type: 'string', description: '민국이에게 할 말 (한국어 2~4문장)' },
+      boardCommands: {
+        type: 'array',
+        description: '칠판에 그릴 명령 목록',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['text', 'circle', 'box', 'underline', 'line', 'vline', 'arrow', 'items', 'clock', 'step', 'clear'] },
+            x: { type: 'number' },
+            y: { type: 'number' },
+            x2: { type: 'number' },
+            y2: { type: 'number' },
+            w: { type: 'number' },
+            h: { type: 'number' },
+            r: { type: 'number' },
+            text: { type: 'string' },
+            size: { type: 'number' },
+            color: { type: 'string' },
+            align: { type: 'string' },
+            count: { type: 'number' },
+            perRow: { type: 'number' },
+            item: { type: 'string' },
+            hour: { type: 'number' },
+            minute: { type: 'number' },
+            n: { type: 'number' },
+            width: { type: 'number' },
+          },
+          required: ['type'],
+        },
+      },
+    },
+    required: ['text', 'boardCommands'],
+  };
+
+  let history = []; // {role:'user'|'model', parts:[...]}
+
+  function getKey() {
+    try { return (localStorage.getItem(LS.key) || '').trim(); } catch (_) { return ''; }
+  }
+
+  class ApiError extends Error {
+    constructor(status, message, kind) {
+      super(message);
+      this.status = status;
+      this.kind = kind || 'api';
+    }
+  }
+
+  function classify(status, msg) {
+    const m = String(msg || '');
+    if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID|permission denied|PERMISSION_DENIED/i.test(m)) return 'key';
+    if (status === 429 || /quota|RESOURCE_EXHAUSTED|rate limit/i.test(m)) return 'quota';
+    if (status === 404 || /not found|not supported|does not support/i.test(m)) return 'model';
+    if (status === 400 && /thinking|unknown name|invalid json payload/i.test(m)) return 'retry';
+    if (status >= 500) return 'server';
+    return 'api';
+  }
+
+  function buildContents(userParts) {
+    const trimmed = history.slice(-16).map((m, i, arr) => {
+      // 오래된 사진은 글자로 바꿔 토큰을 아낍니다 (마지막 2개는 유지)
+      const keepImg = i >= arr.length - 2;
+      return {
+        role: m.role,
+        parts: m.parts.map(p => (p.inlineData && !keepImg) ? { text: '[앞서 보낸 칠판 사진]' } : p),
+      };
+    });
+    return [...trimmed, { role: 'user', parts: userParts }];
+  }
+
+  async function requestOnce(model, contents, thinking) {
+    const cfg = {
+      temperature: 0.75,
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json',
+      responseSchema: SCHEMA,
+    };
+    if (thinking !== null && thinking !== undefined) cfg.thinkingConfig = { thinkingBudget: thinking };
+    const res = await fetch(`${API}/models/${model}:generateContent?key=${encodeURIComponent(getKey())}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents,
+        generationConfig: cfg,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data?.error?.message || ('HTTP ' + res.status);
+      throw new ApiError(res.status, msg, classify(res.status, msg));
+    }
+    const cand = data?.candidates?.[0];
+    const raw = (cand?.content?.parts || []).map(p => p.text).filter(Boolean).join('').trim();
+    if (!raw) {
+      if (data?.promptFeedback?.blockReason) throw new ApiError(200, 'blocked', 'blocked');
+      throw new ApiError(200, 'empty', 'empty');
+    }
+    return { raw, ...parseReply(raw) };
+  }
+
+  function parseReply(raw) {
+    let s = String(raw).trim();
+    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (fence) s = fence[1].trim();
+    const tryParse = (t) => {
+      try {
+        const o = JSON.parse(t);
+        if (o && typeof o === 'object') {
+          return { text: String(o.text || ''), cmds: Array.isArray(o.boardCommands) ? o.boardCommands : (Array.isArray(o.board_commands) ? o.board_commands : []) };
+        }
+      } catch (_) { /* noop */ }
+      return null;
+    };
+    return tryParse(s) || (() => {
+      const m = s.match(/\{[\s\S]*\}/);
+      return (m && tryParse(m[0])) || { text: s.slice(0, 600), cmds: [] };
+    })();
+  }
+
+  async function callGemini(userParts) {
+    const key = getKey();
+    if (!key) throw new ApiError(401, 'no key', 'key');
+    if (navigator.onLine === false) throw new ApiError(0, 'offline', 'network');
+    const contents = buildContents(userParts);
+    const attempts = [
+      { model: MODELS[0], thinking: 0 },
+      { model: MODELS[0], thinking: null },
+      { model: MODELS[1], thinking: null },
+    ];
+    let last = null;
+    for (const a of attempts) {
+      try {
+        return await requestOnce(a.model, contents, a.thinking);
+      } catch (e) {
+        last = e;
+        if (e.kind === 'key' || e.kind === 'quota' || e.kind === 'blocked' || e.kind === 'network') throw e;
+        if (e.kind === 'api' && e.status === 400) throw e;      // 요청 형식 오류 — 모델을 바꿔도 같습니다
+        // model / retry / empty / server → 다음 시도
+      }
+    }
+    throw last || new ApiError(0, 'unknown', 'api');
+  }
+
+  /* =========================================================
+     5) 대화 흐름
+     ========================================================= */
+  let busy = false;
+
+  function setBusy(v) {
+    busy = v;
+    el.send.disabled = v;
+    el.send.textContent = v ? '…' : '보내기';
+    el.btnPhoto.disabled = v;
+    el.mic.disabled = v;
+    $$('#quick button').forEach(b => { b.disabled = v; });
+  }
+
+  function handleUserText(text) {
+    const t = String(text || '').trim();
+    if (!t) return;
+    addBubble('user', t);
+    if (!getKey()) { demoReply(t); return; }
+    const parts = [{ text: t }];
+    if (boardHasContent()) parts.push({ inlineData: { mimeType: 'image/jpeg', data: snapshot() } });
+    runModel(parts);
+  }
+
+  async function runModel(userParts) {
+    if (busy) return;
+    setBusy(true);
+    showTyping();
+    try {
+      const reply = await callGemini(userParts);
+      history.push({ role: 'user', parts: userParts });
+      history.push({ role: 'model', parts: [{ text: reply.raw }] });
+      hideTyping();
+      teacherSay(reply.text || '음, 다시 한 번 말해 줄래?', reply.cmds);
+    } catch (e) {
+      hideTyping();
+      reportError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function reportError(e) {
+    if (e.kind === 'key') {
+      addNotice('API 키가 맞지 않는 것 같은데? ⚙️ API 키 설정에서 다시 확인해 줄래? 지금은 데모 문제로 놀 수 있어!');
+      el.btnKey.classList.add('has-none');
+      return;
+    }
+    if (e.kind === 'quota') {
+      addNotice('오늘은 무료 사용량을 다 썼대! 조금 있다가 다시 해 보자. (내일이 되면 다시 넉넉해져 😊)');
+      return;
+    }
+    if (e.kind === 'network') {
+      addNotice('인터넷이 잠깐 끊긴 것 같아. 와이파이를 확인하고 다시 눌러 줄래?');
+      return;
+    }
+    if (e.kind === 'blocked') {
+      addNotice('이 문제는 선생님이 대답하기 어려운 내용이래. 다른 문제로 해 볼까?');
+      return;
+    }
+    addNotice('선생님이 지금 대답을 못 했어. 잠시 뒤에 다시 눌러 줄래?');
+    console.warn('[tutor]', e);
+  }
+
+  /* =========================================================
+     6) 데모 모드 — 초1 예시 문제 3개
+     ========================================================= */
+  const DEMO = [
+    {
+      name: '덧셈 가르기',
+      intro: {
+        say: '민국아, 오늘은 7 + 5를 같이 풀어 보자! 7이 10이 되려면 몇 개가 더 있으면 될까?',
+        draw: [
+          { type: 'clear' },
+          { type: 'text', x: 90, y: 100, text: '7 + 5 = ?', size: 78 },
+          { type: 'items', x: 110, y: 250, item: 'apple', count: 7, perRow: 7, size: 44 },
+          { type: 'step', x: 560, y: 240, n: 1, text: '7이 10이 되려면?', size: 34 },
+          { type: 'underline', x: 548, y: 292, x2: 930, y2: 292, color: 'yellow', width: 5 },
+          { type: 'text', x: 110, y: 420, text: '10이 되면 더하기가 쉬워져!', size: 34, color: 'green' }
+        ]
+      },
+      steps: [
+        {
+          say: '맞아, 3! 5는 3과 2로 가를 수 있어. 그러면 7 + 3 = 10이 되지?',
+          draw: [
+            { type: 'clear' },
+            { type: 'text', x: 80, y: 70, text: '7 + 5  →  7 + 3 + 2', size: 54 },
+            { type: 'items', x: 100, y: 190, item: 'apple', count: 7, perRow: 7, size: 40 },
+            { type: 'items', x: 520, y: 190, item: 'apple', count: 3, perRow: 3, size: 40 },
+            { type: 'items', x: 720, y: 190, item: 'apple', count: 2, perRow: 2, size: 40 },
+            { type: 'box', x: 500, y: 160, w: 186, h: 104, color: 'green' },
+            { type: 'text', x: 100, y: 340, text: '7 + 3 = 10', size: 62, color: 'green' },
+            { type: 'text', x: 100, y: 440, text: '10 + 2 = ?', size: 62, color: 'pink' }
+          ]
+        },
+        {
+          say: '10에서 2개만 더 세면 돼. 열하나, 열둘! 그럼 정답은 몇일까?',
+          draw: [
+            { type: 'clear' },
+            { type: 'text', x: 100, y: 90, text: '7 + 5', size: 66 },
+            { type: 'text', x: 100, y: 210, text: '= 10 + 2', size: 66, color: 'green' },
+            { type: 'text', x: 100, y: 330, text: '= ?', size: 66, color: 'pink' },
+            { type: 'step', x: 90, y: 480, n: 3, text: '마지막 한 걸음!', size: 36 }
+          ]
+        }
+      ],
+      answer: '12',
+      closing: '정답은 12야! 7 + 5 = 10 + 2 = 12. 가르기로 10을 만들면 정말 쉽지?'
+    },
+    {
+      name: '시계 보기',
+      intro: {
+        say: '민국아, 시계를 봐! 지금 몇 시 몇 분일까? 짧은바늘이 어디를 가리키는지부터 보자.',
+        draw: [
+          { type: 'clear' },
+          { type: 'clock', x: 270, y: 300, r: 165, hour: 3, minute: 30 },
+          { type: 'text', x: 560, y: 130, text: '몇 시 몇 분일까?', size: 48 },
+          { type: 'underline', x: 552, y: 196, x2: 950, y2: 196, color: 'yellow' },
+          { type: 'text', x: 560, y: 260, text: '짧은바늘 = 시', size: 34, color: 'blue' },
+          { type: 'text', x: 560, y: 320, text: '긴바늘 = 분', size: 34, color: 'pink' }
+        ]
+      },
+      steps: [
+        {
+          say: '짧은바늘은 3과 4 사이에 있어. 그러면 몇 시일까?',
+          draw: [
+            { type: 'circle', x: 270, y: 300, r: 196, color: 'yellow' },
+            { type: 'text', x: 560, y: 400, text: '3시? 4시?', size: 46, color: 'yellow' }
+          ]
+        },
+        {
+          say: '좋아! 긴바늘은 6을 가리켜. 긴바늘이 6이면 30분이야. 그럼 정답은?',
+          draw: [
+            { type: 'text', x: 560, y: 470, text: '긴바늘 6 → 30분', size: 36, color: 'green' }
+          ]
+        }
+      ],
+      answer: '3시 30분',
+      closing: '정답은 3시 30분이야! 짧은바늘이 3과 4 사이면 3시, 긴바늘이 6이면 30분!'
+    },
+    {
+      name: '문장제',
+      intro: {
+        say: '사과가 4개 있었어요. 엄마가 3개를 더 사 왔어요. 사과는 모두 몇 개일까요?',
+        draw: [
+          { type: 'clear' },
+          { type: 'text', x: 80, y: 60, text: '사과 4개 + 3개', size: 56 },
+          { type: 'items', x: 110, y: 170, item: 'apple', count: 4, perRow: 4, size: 54 },
+          { type: 'items', x: 430, y: 170, item: 'apple', count: 3, perRow: 3, size: 54 },
+          { type: 'step', x: 90, y: 440, n: 1, text: '모두 몇 개일까?', size: 38 }
+        ]
+      },
+      steps: [
+        {
+          say: '4개에 3개를 더 모으면 돼. 칠판에 한 줄로 모아 봤어. 세어 볼까?',
+          draw: [
+            { type: 'clear' },
+            { type: 'text', x: 90, y: 70, text: '4 + 3 = ?', size: 62 },
+            { type: 'items', x: 110, y: 210, item: 'apple', count: 7, perRow: 7, size: 54 }
+          ]
+        },
+        {
+          say: '4 다음에 5, 6, 7! 하나씩 짚어서 세면 7개야. 식으로 쓰면 어떻게 될까?',
+          draw: [
+            { type: 'text', x: 90, y: 450, text: '4 + 3 = 7', size: 64, color: 'green' }
+          ]
+        }
+      ],
+      answer: '7개',
+      closing: '정답은 7개야! 있던 4개에 3개를 더하면 7개!'
+    }
+  ];
+
+  let demoState = { idx: -1, step: 0 };
+
+  function markDemoChips() {
+    $$('#demoBanner .chips button').forEach(b => {
+      b.classList.toggle('on', Number(b.dataset.demo) === demoState.idx);
+    });
+  }
+
+  function demoStart(i, opts = {}) {
+    const idx = ((i % DEMO.length) + DEMO.length) % DEMO.length;
+    cancelAnim();
+    aiCmds = [];
+    renderAI();
+    demoState = { idx, step: 0 };
+    const p = DEMO[idx];
+    markDemoChips();
+    el.status.textContent = `데모 모드 · 예시 ${idx + 1}/${DEMO.length} (${p.name})`;
+    teacherSay(p.intro.say, p.intro.draw, { speak: opts.speak !== false });
+  }
+
+  function demoMore() {
+    const p = DEMO[demoState.idx];
+    if (!p) { demoStart(0); return; }
+    if (demoState.step >= p.steps.length) {
+      teacherSay(`${p.closing} 새 문제를 풀고 싶으면 '새 문제 내줘'를 눌러 봐!`, [
+        { type: 'box', x: 80, y: 60, w: 380, h: 90, color: 'green' },
+        { type: 'text', x: 96, y: 78, text: `정답은 ${p.answer}`, size: 52, color: 'green' },
+      ]);
+      demoState.step = 99;
+      return;
+    }
+    const s = p.steps[demoState.step++];
+    teacherSay(s.say, s.draw);
+  }
+
+  function demoEasier() {
+    const p = DEMO[demoState.idx];
+    if (!p) { demoStart(0); return; }
+    if (demoState.step === 0) {
+      teacherSay(`${p.intro.say} (천천히, 하나씩 해 보자!)`, p.intro.draw);
+      return;
+    }
+    const s = p.steps[Math.min(demoState.step, p.steps.length) - 1];
+    teacherSay(`쉽게 다시 말하면, ${s.say}`, s.draw);
+  }
+
+  function demoGrade() {
+    const p = DEMO[demoState.idx] || DEMO[0];
+    addNotice('지금은 데모 모드라서 칠판에 쓴 글씨를 읽을 수 없어. ⚙️에서 API 키를 넣으면 진짜로 채점해 줄 수 있어!');
+    teacherSay(`그래도 열심히 썼구나! 이 문제의 정답은 ${p.answer}야. ${p.closing}`, [
+      { type: 'box', x: 80, y: 60, w: 400, h: 92, color: 'green' },
+      { type: 'text', x: 96, y: 78, text: `정답은 ${p.answer}`, size: 52, color: 'green' },
+    ]);
+  }
+
+  function demoReply(text) {
+    const t = String(text || '');
+    if (/새\s*문제|다른\s*문제|또\s*문제/.test(t)) { demoStart(demoState.idx + 1); return; }
+    if (/힌트|몰라|모르겠|어려|도와/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoMore(); return; }
+    if (/채점|풀었|답|정답/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoGrade(); return; }
+    if (/시계|몇\s*시/.test(t)) { demoStart(1); return; }
+    if (/사과|세어|개수/.test(t)) { demoStart(2); return; }
+    if (/더하기|덧셈|가르기|10만들기/.test(t)) { demoStart(0); return; }
+    demoStart(demoState.idx < 0 ? 0 : demoState.idx);
+    demoMore();
+  }
+
+  /* =========================================================
+     7) 이벤트 연결
+     ========================================================= */
+  function applyTheme(name, opts = {}) {
+    themeName = THEME[name] ? name : 'chalk';
+    el.body.dataset.theme = themeName;
+    localStorage.setItem(LS.theme, themeName);
+    el.themeIcon.textContent = theme().icon;
+    el.themeLabel.textContent = theme().label;
+    $$('.swatch').forEach(b => { b.style.background = resolveColor(b.dataset.color); });
+    renderAI();
+    renderPen();
+    if (opts.animate) updateHint();
+  }
+
+  function setTTS(on) {
+    ttsOn = on;
+    localStorage.setItem(LS.tts, on ? 'on' : 'off');
+    el.btnTTS.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.ttsLabel.textContent = on ? '소리' : '조용히';
+    if (!on) stopSpeech();
+  }
+
+  function setPenWidth() {
+    el.btnWidth.querySelector('.wlbl').textContent = ['얇게', '보통', '굵게'][widthIdx];
+    localStorage.setItem(LS.width, String(widthIdx));
+  }
+
+  function setEraser(on) {
+    erasing = on;
+    el.btnEraser.classList.toggle('on', on);
+  }
+
+  function selectColor(name) {
+    penColor = name;
+    setEraser(false);
+    localStorage.setItem(LS.color, name);
+    $$('.swatch').forEach(b => b.classList.toggle('on', b.dataset.color === name));
+  }
+
+  function updateMode() {
+    const has = !!getKey();
+    el.status.textContent = has ? '🟢 AI 선생님 연결됨' : '🟡 데모 모드 · 예시 문제로 연습';
+    el.banner.classList.toggle('hide', has);
+    el.btnKey.classList.toggle('has-none', !has);
+  }
+
+  function bindEvents() {
+    // 테마
+    el.btnTheme.addEventListener('click', () => {
+      applyTheme(themeName === 'chalk' ? 'white' : 'chalk', { animate: true });
+    });
+    // 소리
+    el.btnTTS.addEventListener('click', () => setTTS(!ttsOn));
+    // 펜
+    $$('.swatch').forEach(b => b.addEventListener('click', () => selectColor(b.dataset.color)));
+    el.btnWidth.addEventListener('click', () => { widthIdx = (widthIdx + 1) % PEN_WIDTHS.length; setPenWidth(); });
+    el.btnEraser.addEventListener('click', () => setEraser(!erasing));
+    el.btnUndo.addEventListener('click', () => {
+      if (!strokes.length) return;
+      strokes.pop();
+      renderPen();
+      updateHint();
+    });
+    let clearArmed = false, clearTimer = null;
+    el.btnClear.addEventListener('click', () => {
+      if (!clearArmed) {
+        clearArmed = true;
+        el.btnClear.classList.add('armed');
+        el.btnClear.title = '한 번 더 누르면 칠판이 지워져요';
+        clearTimer = setTimeout(() => {
+          clearArmed = false;
+          el.btnClear.classList.remove('armed');
+          el.btnClear.title = '칠판 전체 지우기';
+        }, 2600);
+        return;
+      }
+      clearTimeout(clearTimer);
+      clearArmed = false;
+      el.btnClear.classList.remove('armed');
+      cancelAnim();
+      aiCmds = [];
+      strokes = [];
+      renderAI();
+      renderPen();
+      updateHint();
+    });
+
+    // 보내기
+    el.composer.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = el.input.value.trim();
+      if (!v) return;
+      el.input.value = '';
+      el.input.style.height = 'auto';
+      handleUserText(v);
+    });
+    el.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        el.composer.requestSubmit ? el.composer.requestSubmit() : el.send.click();
+      }
+    });
+    el.input.addEventListener('input', () => {
+      el.input.style.height = 'auto';
+      el.input.style.height = Math.min(104, el.input.scrollHeight) + 'px';
+    });
+
+    // 음성
+    el.mic.addEventListener('click', startListen);
+
+    // 사진
+    el.btnPhoto.addEventListener('click', () => el.photoInput.click());
+    el.photoInput.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      el.photoInput.value = '';
+      if (!f) return;
+      try {
+        const data = await fileToJpeg(f, 1200);
+        const url = 'data:image/jpeg;base64,' + data;
+        const typed = el.input.value.trim();
+        const say = typed || '이 문제를 같이 풀어 주세요!';
+        el.input.value = '';
+        addBubble('user', say, { img: url });
+        if (!getKey()) {
+          addNotice('사진을 읽으려면 ⚙️에서 무료 Gemini API 키를 넣어 줘야 해. 지금은 데모 문제로 놀아 보자!');
+          return;
+        }
+        runModel([{ text: typed ? typed : '이 문제를 같이 풀어 주세요. 먼저 무엇을 해야 하는지 힌트를 줘.' }, { inlineData: { mimeType: 'image/jpeg', data } }]);
+      } catch (err) {
+        addNotice('사진을 읽지 못했어. 한 번 더 찍어 줄래?');
+      }
+    });
+
+    // 빠른 버튼
+    $$('#quick button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+        if (!getKey()) {
+          addBubble('user', btn.textContent.trim());
+          if (act === 'hint') { demoState.idx < 0 ? demoStart(0) : demoMore(); }
+          else if (act === 'easy') { demoState.idx < 0 ? demoStart(0) : demoEasier(); }
+          else if (act === 'grade') { demoState.idx < 0 ? demoStart(0) : demoGrade(); }
+          else if (act === 'new') { demoStart(demoState.idx < 0 ? 0 : demoState.idx + 1); }
+          return;
+        }
+        if (busy) return;
+        const texts = {
+          hint: '힌트 하나 더 주세요! 정답은 말하지 말고 한 단계만.',
+          easy: '쉽게 다시 설명해 주세요. 초1이 알아듣는 말로.',
+          grade: '다 풀었어요! 칠판에 쓴 걸 보고 채점해 주세요.',
+          new: '새 문제 내줘! 초등학교 1학년 수준으로 하나.',
+        };
+        addBubble('user', btn.textContent.trim());
+        if (act === 'new') { cancelAnim(); aiCmds = []; renderAI(); }
+        const parts = [{ text: texts[act] }];
+        if (act !== 'new' && boardHasContent()) parts.push({ inlineData: { mimeType: 'image/jpeg', data: snapshot() } });
+        runModel(parts);
+      });
+    });
+
+    // 데모 문제 칩
+    $$('#demoBanner .chips button').forEach(b => {
+      b.addEventListener('click', () => demoStart(Number(b.dataset.demo)));
+    });
+
+    // 설정 모달
+    el.btnKey.addEventListener('click', openSettings);
+    el.btnClose.addEventListener('click', closeSettings);
+    el.modal.addEventListener('click', (e) => { if (e.target === el.modal) closeSettings(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.modal.hidden) closeSettings(); });
+    el.btnEye.addEventListener('click', () => {
+      el.keyInput.type = el.keyInput.type === 'password' ? 'text' : 'password';
+    });
+    el.btnSaveKey.addEventListener('click', () => {
+      const k = el.keyInput.value.trim();
+      if (!k) { setKeyMsg('키를 붙여넣고 저장을 눌러 줘!', 'warn'); return; }
+      try { localStorage.setItem(LS.key, k); } catch (_) {}
+      updateMode();
+      setKeyMsg('✅ 저장했어요! 이제 진짜 선생님이랑 대화할 수 있어.', 'ok');
+      history = [];
+      addNotice('🟢 AI 선생님과 연결됐어! 문제를 사진으로 찍어 올리거나, 말로 물어봐 😊');
+      setTimeout(closeSettings, 700);
+    });
+    el.btnTestKey.addEventListener('click', () => {
+      const k = el.keyInput.value.trim() || getKey();
+      if (!k) { setKeyMsg('먼저 키를 붙여넣어 줘!', 'warn'); return; }
+      testKey(k);
+    });
+    el.btnDelKey.addEventListener('click', () => {
+      try { localStorage.removeItem(LS.key); } catch (_) {}
+      history = [];
+      updateMode();
+      el.keyInput.value = '';
+      setKeyMsg('키를 지웠어요. 데모 모드로 돌아왔어.', 'warn');
+    });
+
+    // 화면 회전/크기 변화 → 다시 그리기는 필요 없지만 힌트를 갱신
+    window.addEventListener('resize', () => updateHint());
+  }
+
+  function fileToJpeg(file, max) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+        } catch (err) { reject(err); } finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+      img.src = url;
+    });
+  }
+
+  /* ---------------- 설정 모달 ---------------- */
+  function openSettings() {
+    el.modal.hidden = false;
+    el.keyInput.value = getKey();
+    setKeyMsg(getKey() ? '저장된 키가 있어요. 바꾸려면 새 키를 붙여넣고 저장!' : '', '');
+    setTimeout(() => { try { el.keyInput.focus(); el.keyInput.select(); } catch (_) {} }, 80);
+  }
+  function closeSettings() { el.modal.hidden = true; }
+  function setKeyMsg(t, cls) {
+    el.keyMsg.textContent = t;
+    el.keyMsg.className = 'keymsg' + (cls ? ' ' + cls : '');
+  }
+
+  async function testKey(key) {
+    setKeyMsg('연결해 보는 중…', '');
+    try {
+      const res = await fetch(`${API}/models?key=${encodeURIComponent(key)}`, { method: 'GET' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error?.message || ('HTTP ' + res.status);
+        throw new ApiError(res.status, msg, classify(res.status, msg));
+      }
+      const names = (data?.models || []).map(m => String(m.name || '').replace('models/', ''));
+      const usable = MODELS.filter(m => names.includes(m));
+      if (usable.length) setKeyMsg(`✅ 연결됐어요! 쓸 수 있는 모델: ${usable.join(', ')}`, 'ok');
+      else setKeyMsg('⚠️ 연결은 됐는데 쓸 수 있는 모델이 안 보여요. 키를 새로 만들어 볼까요?', 'warn');
+    } catch (e) {
+      if (e.kind === 'key') setKeyMsg('❌ 키가 맞지 않는 것 같아. 복사가 잘 됐는지 확인해 줄래?', 'err');
+      else if (e.kind === 'network') setKeyMsg('❌ 인터넷이 끊긴 것 같아. 연결을 확인해 줘.', 'err');
+      else setKeyMsg(`❌ 연결하지 못했어 (${e.status || '오류'}). 잠시 뒤에 다시 해 볼까?`, 'err');
+    }
+  }
+
+  /* =========================================================
+     8) 시작
+     ========================================================= */
+  function init() {
+    sizeCanvas(el.ai, aiCtx);
+    sizeCanvas(el.pen, penCtx);
+    applyTheme(themeName);
+    setTTS(ttsOn);
+    setPenWidth();
+    selectColor(theme().colors[penColor] ? penColor : 'yellow');
+    bindPen();
+    bindEvents();
+    updateMode();
+    updateHint();
+    window.addEventListener('beforeunload', stopSpeech);
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { renderAI(); renderPen(); });
+    }
+
+    if (getKey()) {
+      addBubble('teacher', '안녕 민국아! 나는 네 수학 선생님 별쌤이야 😊 문제를 사진으로 찍어 올리거나, 궁금한 걸 말로 물어봐!', { replay: false });    } else {
+      addNotice('🟡 지금은 데모 모드야. 예시 문제 3개로 놀아 볼 수 있어. ⚙️ API 키를 넣으면 사진·말로 진짜 대화하는 선생님이 돼!');
+      setTimeout(() => demoStart(0, { speak: false }), 420);
+    }
+
+    // 디버그용(테스트에서 상태 확인)
+    window.__tutor = {
+      get aiCount() { return aiCmds.length; },
+      get queue() { return cmdQueue.length; },
+      get strokes() { return strokes.length; },
+      get mode() { return getKey() ? 'live' : 'demo'; },
+      get busy() { return busy; },
+      get theme() { return themeName; },
+      get demo() { return { ...demoState }; },
+      demoStart,
+      snapshotLen() { return boardHasContent() ? snapshot().length : 0; },
+    };
+  }
+
+  init();
+})();
