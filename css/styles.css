@@ -906,7 +906,84 @@ button.kid-card:focus-visible { outline: 4px solid var(--sun); outline-offset: 2
 .notice-item.done .notice-text { color: var(--mint-deep); text-decoration: line-through; text-decoration-color: #A9DCC5; }
 .notice-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .notice-foot .hint { font-size: 11px; color: var(--ink-faint); }
+.notice-foot .imp-count { color: #C2410C; font-weight: 900; }
 .notice-empty { padding: 14px; font-size: 12.5px; }
+
+/* ⭐ 2026-12-02 알림장 개편 — ① 노란 '꼭 할 거' 칸을 크고 진하게 ② 숙제·사인은 따로 크게 */
+.notice-speech {
+  background: linear-gradient(160deg, #FFF3A6, #FFE05C 76%);
+  border: 3px solid #F0A800;
+  border-radius: 16px;
+  padding: 7px 11px 9px;
+  margin: 2px 0 9px;
+  box-shadow: 0 3px 0 #DE9600, 0 7px 15px rgba(222, 150, 0, .16);
+}
+.notice-speech .ns-badge {
+  display: inline-block;
+  background: #E1530B;
+  color: #FFFDF5;
+  font-weight: 900;
+  font-size: 11.5px;
+  letter-spacing: .2px;
+  padding: 2px 9px 3px;
+  border-radius: 999px;
+  box-shadow: 0 2px 0 #AE3D06;
+}
+.notice-speech .ns-text {
+  font-family: var(--font-round);
+  font-weight: 900;
+  font-size: 15.5px;
+  line-height: 1.34;
+  color: #35220A;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.notice-speech .ns-badge { margin-right: 2px; }
+.nt-group.rest.after-imp { border-top: 2px dashed #EFE0C6; padding-top: 6px; margin-top: 2px; }
+.nt-group { display: grid; gap: 6px; align-content: start; }
+.notice-tier {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .2px;
+  margin: 1px 0 -1px;
+}
+.notice-tier.imp { color: #C2410C; font-size: 13px; }
+.notice-tier.imp b { color: #8A4A00; font-weight: 900; }
+.notice-item.imp {
+  border: 3px solid #F3A008;
+  background: linear-gradient(160deg, #FFF9E4, #FFEFBE);
+  box-shadow: 0 3px 0 #E8C25E, 0 6px 14px rgba(205, 150, 20, .16);
+  padding: 9px 10px;
+  gap: 8px;
+  font-size: 15px;
+}
+.notice-item.imp .notice-text { font-weight: 900; color: #2B1A00; letter-spacing: -.1px; }
+.notice-item.imp .notice-check {
+  width: 27px; height: 27px;
+  border: 3px solid #DE9600;
+  background: #FFFDF4;
+  font-size: 15px;
+}
+.notice-item.imp .notice-tag {
+  flex: none;
+  margin-left: auto;
+  align-self: center;
+  background: #FFEFBE;
+  color: #A8480A;
+  border: 2px solid #F3A008;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 1px 6px 2px;
+  white-space: nowrap;
+}
+.notice-item.imp.done { background: #FFFBEC; border-color: #E8C25E; box-shadow: 0 2px 0 #EEDDA6; }
+.notice-item.imp.done .notice-check { background: var(--mint); border-color: var(--mint-deep); }
+.notice-item.imp.done .notice-text { color: #6E5A16; }
+.notice-item.imp.done .notice-tag { background: #FFF4CE; border-color: #E8C25E; color: #A8480A; }
 
 /* 약 · 장보기 */
 .med-mini-list { display: grid; gap: 7px; }

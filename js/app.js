@@ -108,8 +108,11 @@
       meds: [],
       medLog: {},
       growth: g,
-      /* 민국이 알림장 (엄마가 피클로 확인한 언주초 1-3 알림장을 적어 두는 곳) */
-      schoolNotice: { title: '', date: '', message: '', items: [], updatedAt: 0 },
+      /* 민국이 알림장 (엄마가 피클로 확인한 언주초 1-3 알림장을 적어 두는 곳)
+         · speech  = 노란 칸에 크게 띄우는 '꼭 할 거' 한두 문장 (짧고 굵게)
+         · message = speech 가 없을 때 노란 칸에 쓰는 예전 필드(그대로 호환)
+         · items[].important = true 이면 '📝 숙제 · 꼭 할 거'로 진하고 크게 보여 줍니다 */
+      schoolNotice: { title: '', date: '', speech: '', message: '', items: [], updatedAt: 0 },
       /* 📢 태블릿에 크게 띄우는 가족 메시지: { id, from, to, message, createdAt, ackedBy: [] } */
       bannerPopup: null,
       /* 엄마·아빠 지금 상태: { mom: { key, at, by }, dad: {...} } */
@@ -228,11 +231,18 @@
     var notice = (raw.schoolNotice && typeof raw.schoolNotice === 'object') ? raw.schoolNotice : {};
     s.schoolNotice = Object.assign({}, base.schoolNotice, notice);
     if (!Array.isArray(s.schoolNotice.items)) s.schoolNotice.items = [];
+    if (typeof s.schoolNotice.speech !== 'string') s.schoolNotice.speech = '';
     s.schoolNotice.items = s.schoolNotice.items
       .map(function (it) {
         if (!it) return null;
-        if (typeof it === 'string') return { id: UI.uid('nt'), text: it, done: 0 };
-        return { id: it.id || UI.uid('nt'), text: String(it.text || ''), done: it.done || 0 };
+        if (typeof it === 'string') return { id: UI.uid('nt'), text: it, done: 0, important: false };
+        return {
+          id: it.id || UI.uid('nt'),
+          text: String(it.text || ''),
+          done: it.done || 0,
+          /* must / essential 같은 예전 이름도 '꼭 할 거'로 읽어 줍니다 */
+          important: !!(it.important === true || it.must === true || it.essential === true)
+        };
       })
       .filter(function (it) { return it && it.text; });
     /* 🧒 화면 모드(아이 / 부모님)는 저장된 기록이 아니라 '지금 열려 있는 화면'의 상태입니다.
@@ -2396,11 +2406,25 @@
 
   /* ---------------- 민국이 알림장 ---------------- */
   function noticeObj() {
-    return S.schoolNotice || { title: '', date: '', message: '', items: [], updatedAt: 0 };
+    return S.schoolNotice || { title: '', date: '', speech: '', message: '', items: [], updatedAt: 0 };
+  }
+  /* 노란 칸에 크게 띄우는 한마디 — speech 가 없으면 예전 message 를 그대로 씁니다 */
+  function noticeSpeechText(n) {
+    n = n || noticeObj();
+    return String(n.speech || '').trim() || String(n.message || '').trim();
   }
   function noticeHasContent(n) {
     n = n || noticeObj();
-    return !!(String(n.title || '').trim() || String(n.message || '').trim() || (n.items && n.items.length));
+    return !!(String(n.title || '').trim() || noticeSpeechText(n) || (n.items && n.items.length));
+  }
+  function noticeItemHTML(it) {
+    var imp = !!it.important;
+    return '<button type="button" class="notice-item' + (imp ? ' imp' : '') + (it.done ? ' done' : '') + '"' +
+        ' data-act="notice-check" data-id="' + esc(it.id) + '" aria-pressed="' + (it.done ? 'true' : 'false') + '">' +
+        '<span class="notice-check" aria-hidden="true">' + (it.done ? '✓' : '') + '</span>' +
+        '<span class="notice-text">' + esc(it.text) + '</span>' +
+        (imp ? '<span class="notice-tag">📝<span class="nt-word"> 숙제</span></span>' : '') +
+      '</button>';
   }
   function noticeCardHTML() {
     var n = noticeObj();
@@ -2420,18 +2444,38 @@
         '</div></div>';
     }
 
-    var msg = String(n.message || '').trim();
+    var speech = noticeSpeechText(n);
+    var impItems = items.filter(function (it) { return it.important; });
+    var restItems = items.filter(function (it) { return !it.important; });
+    var impDone = impItems.filter(function (it) { return it.done; }).length;
+    /* 노란 칸(speech)이 있으면 제목은 카드 머리 둘째 줄로 올려 날짜 줄과 겹치지 않게 합니다
+       — 같은 날짜를 두 번 쓰지 않고, 그만큼 꼭 할 거에 높이를 씁니다 */
+    var titleText = String(n.title || '').trim();
+    if (speech && titleText) {
+      head = cardHead('🏫', '민국이 알림장', titleText,
+        isParent ? '<button type="button" class="link-btn" data-act="edit-notice">✏️ 알림장 고치기</button>' : '');
+    }
     return '<div class="card notice-card' + (isParent ? '' : ' kid') + '">' + head +
-      (String(n.title || '').trim() ? '<p class="notice-title">' + esc(n.title) + '</p>' : '') +
-      (msg ? '<p class="notice-msg">' + esc(msg) + '</p>' : '') +
-      '<div class="notice-list">' + items.map(function (it) {
-        return '<button type="button" class="notice-item' + (it.done ? ' done' : '') + '" data-act="notice-check" data-id="' + esc(it.id) + '">' +
-          '<span class="notice-check" aria-hidden="true">' + (it.done ? '✓' : '') + '</span>' +
-          '<span class="notice-text">' + esc(it.text) + '</span>' +
-        '</button>';
-      }).join('') + '</div>' +
+      (!speech && titleText ? '<p class="notice-title">' + esc(titleText) + '</p>' : '') +
+      (speech ? '<div class="notice-speech">' +
+          '<span class="ns-badge">⭐ 꼭 할 거!!</span> ' +
+          '<span class="ns-text">' + esc(speech) + '</span>' +
+        '</div>' : '') +
+      '<div class="notice-list">' +
+        (impItems.length
+          ? '<div class="nt-group imp">' + impItems.map(noticeItemHTML).join('') + '</div>'
+          : '') +
+        (restItems.length
+          ? '<div class="nt-group rest' + (impItems.length ? ' after-imp' : '') + '">' +
+              restItems.map(noticeItemHTML).join('') +
+            '</div>'
+          : '') +
+      '</div>' +
       '<div class="notice-foot">' +
-        '<span class="hint">' + (items.length ? done + '/' + items.length + '개 챙겼어요' : '') + '</span>' +
+        '<span class="hint">' + (items.length
+          ? (impItems.length ? '<b class="imp-count">🔥 꼭 할 거 ' + impDone + '/' + impItems.length + '</b>' : '') +
+            (impItems.length ? ' · ' : '') + done + '/' + items.length + '개 챙겼어요'
+          : '') + '</span>' +
         (n.updatedAt ? '<span class="hint">' + UI.ago(n.updatedAt) + '에 적었어요</span>' : '') +
       '</div>' +
     '</div>';
@@ -2440,7 +2484,10 @@
   function editNoticeModal() {
     if (!needParent('알림장은 부모님 모드에서 적을 수 있어요')) return;
     var n = noticeObj();
-    var lines = (n.items || []).map(function (it) { return it.text; }).join('\n');
+    var impLines = (n.items || []).filter(function (it) { return it.important; })
+      .map(function (it) { return it.text; }).join('\n');
+    var lines = (n.items || []).filter(function (it) { return !it.important; })
+      .map(function (it) { return it.text; }).join('\n');
     UI.modal({
       title: '🏫 민국이 알림장',
       size: 'wide',
@@ -2449,11 +2496,15 @@
           '<div class="field"><label>제목</label><input class="input" id="ntTitle" value="' + esc(n.title || '') + '" placeholder="예: 11/13(금) 알림장"></div>' +
           '<div class="field"><label>알림장 날짜</label><input class="input" type="date" id="ntDate" value="' + esc(n.date || '') + '"></div>' +
         '</div>' +
-        '<div class="field"><label>민국이에게 한 줄</label><input class="input" id="ntMsg" value="' + esc(n.message || '') + '" placeholder="예: 이번 주도 화이팅!"></div>' +
-        '<div class="field"><label>챙길 것 · 숙제 (한 줄에 하나씩)</label>' +
-          '<textarea class="input" id="ntItems" rows="8" placeholder="한 줄에 하나씩 적어 주세요">' + esc(lines) + '</textarea>' +
+        '<div class="field"><label>⭐ 꼭 할 거 (노란 칸에 크게)</label><input class="input" id="ntSpeech" value="' + esc(noticeSpeechText(n)) + '" placeholder="예: 받아쓰기 사인 받기 + 수학익힘 70~71쪽 꼭 풀기!!"></div>' +
+        '<div class="field"><label>📝 꼭 할 숙제 · 사인 (한 줄에 하나씩 · 크고 진하게)</label>' +
+          '<textarea class="input" id="ntImp" rows="3" placeholder="예: 수학익힘 70~71쪽 풀고 채점 받기">' + esc(impLines) + '</textarea>' +
         '</div>' +
-        '<p class="help">적은 내용은 민국이 홈 화면에 그대로 보여요. 다 챙긴 항목은 민국이가 직접 눌러 체크할 수 있어요.</p>' +
+        '<div class="field"><label>그 밖에 챙길 것 (한 줄에 하나씩)</label>' +
+          '<textarea class="input" id="ntItems" rows="4" placeholder="예: 책가방 챙기기: 우체통·물통·읽을 책 1권">' + esc(lines) + '</textarea>' +
+        '</div>' +
+        '<p class="help">노란 칸은 민국이 화면에 제일 크게 떠요 — 숙제·사인처럼 꼭 해야 할 것만 한두 문장으로 짧게 적어 주세요.</p>' +
+        '<p class="help" style="margin-top:6px">위 칸에 적은 숙제는 노란 강조 상자로, 아래 칸은 보통 크기로 보여요. 다 챙긴 항목은 민국이가 직접 눌러 체크할 수 있어요.</p>' +
         '<p class="help" style="margin-top:6px">내용을 모두 지우고 저장하면 알림장이 비워집니다.</p>',
       actions: [
         {
@@ -2461,7 +2512,8 @@
             applyNotice({
               title: ((document.getElementById('ntTitle') || {}).value || '').trim(),
               date: ((document.getElementById('ntDate') || {}).value || '').trim(),
-              message: ((document.getElementById('ntMsg') || {}).value || '').trim(),
+              speech: ((document.getElementById('ntSpeech') || {}).value || '').trim(),
+              impText: ((document.getElementById('ntImp') || {}).value || ''),
               itemsText: ((document.getElementById('ntItems') || {}).value || '')
             });
             close();
@@ -2474,19 +2526,38 @@
 
   function applyNotice(data) {
     var prev = noticeObj();
-    var items = String(data.itemsText || '').split('\n')
-      .map(function (s) { return s.trim(); })
-      .filter(Boolean)
-      .map(function (text) {
-        var old = (prev.items || []).filter(function (it) { return it.text === text; })[0];
-        return old ? { id: old.id, text: text, done: old.done || 0 } : { id: UI.uid('nt'), text: text, done: 0 };
-      });
+    /* 줄 앞에 ! 나 ⭐ 를 붙여도 '꼭 할 거'로 넣어 줍니다 */
+    /* 띄어쓰기·문장부호만 손본 경우에도 이미 체크한 항목을 알아보도록 글자를 다듬어 비교합니다 */
+    function plain(t) {
+      return String(t || '').replace(/\s+/g, '').replace(/[.!?~,·、。'"“”‘’()\[\]:;]/g, '');
+    }
+    function toItems(text, important) {
+      return String(text || '').split('\n')
+        .map(function (s) { return s.trim(); })
+        .filter(Boolean)
+        .map(function (text) {
+          var mark = text.charAt(0);
+          var forced = (mark === '!' || mark === '⭐');
+          if (forced) text = text.slice(1).trim();
+          var pool = prev.items || [];
+          var old = pool.filter(function (it) { return it.text === text; })[0] ||
+                    pool.filter(function (it) { return plain(it.text) === plain(text); })[0];
+          return old
+            ? { id: old.id, text: text, done: old.done || 0, important: forced ? true : important }
+            : { id: UI.uid('nt'), text: text, done: 0, important: forced ? true : important };
+        })
+        .filter(function (it) { return it.text; });
+    }
+    var items = toItems(data.impText, true).concat(toItems(data.itemsText, false));
+    var speech = String(data.speech || '').trim();
     S.schoolNotice = {
       title: data.title || '',
       date: data.date || '',
-      message: data.message || '',
+      speech: speech,
+      /* 예전 '민국이에게 한 줄'(message)은 노란 칸(speech)으로 합칩니다 */
+      message: '',
       items: items,
-      updatedAt: (data.title || data.message || items.length) ? Date.now() : 0
+      updatedAt: (data.title || speech || items.length) ? Date.now() : 0
     };
     save();
     render({ keepScroll: true });
@@ -8389,7 +8460,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 106;            /* index.html 의 ?v=106 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 107;            /* index.html 의 ?v=107 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 
