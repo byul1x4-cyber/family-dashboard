@@ -76,8 +76,8 @@ async function run() {
   catch (e) {
     note('all-503 fail', e.kind === 'server' && e.status === 503,
       'kind=' + e.kind + ' status=' + e.status + ' calls=' + fetchLog.length + ' ' + fetchLog.join(','));
-    note('all-503 retried each model', fetchLog.length === MODELS.length * 2,
-      'calls=' + fetchLog.length + '/' + (MODELS.length * 2));
+    note('all-503 retried each model', fetchLog.length === MODELS.length + 1,
+      'calls=' + fetchLog.length + '/' + (MODELS.length + 1) + ' (각 모델 1번 + 마지막 1회)');
     note('all-503 fell back to lite models',
       fetchLog.indexOf('gemini-2.5-flash-lite') >= 0 && fetchLog.indexOf('gemini-flash-lite-latest') >= 0,
       fetchLog.join(','));
@@ -93,7 +93,7 @@ async function run() {
   fetchDefault = { status: 503, body: errBody('overloaded') };
   try {
     const r = await callGemini([{ text: 'hi' }]);
-    note('lite answers after 503', r.model === MODELS[3] && r.text === '좋아!', 'model=' + r.model + ' calls=' + fetchLog.length);
+    note('lite answers after 503', r.model === MODELS[0] && r.text === '좋아!', 'model=' + r.model + ' calls=' + fetchLog.length);
   } catch (e) { note('lite answers after 503', false, 'threw ' + e.kind); }
 
   // 3) 429 → 0.8~1.2초 쉬고 같은 모델 재시도 성공
@@ -103,8 +103,8 @@ async function run() {
   fetchDefault = { status: 200, body: okBody };
   try {
     const r = await callGemini([{ text: 'hi' }]);
-    const waited = slept.filter(ms => ms >= 800 && ms <= 1200).length;
-    note('429 retry then ok', r.model === MODELS[0] && fetchLog.length === 2 && waited >= 1,
+    const waited = slept.filter(ms => ms >= 300 && ms <= 500).length;
+    note('429 retry then ok', r.model === MODELS[1] && fetchLog.length === 2 && waited >= 1,
       'model=' + r.model + ' calls=' + fetchLog.length + ' waits=' + waited);
   } catch (e) { note('429 retry then ok', false, 'threw ' + e.kind); }
 
@@ -153,6 +153,37 @@ async function run() {
   fetchLog = []; discoveredModels = null; fetchScript = []; fetchDefault = { status: 400, body: errBody('invalid argument') };
   try { await callGemini([{ text: 'hi' }]); note('400 falls through', false, 'no throw'); }
   catch (e) { note('400 falls through', fetchLog.length === MODELS.length, 'calls=' + fetchLog.length + ' kind=' + e.kind); }
+
+  // 7) buildContents — history 를 -16 으로 자를 때 첫 턴이 model 이면 400
+  //    ('First turn must be user'). 첫 턴은 반드시 user, 역할은 꼭 번갈아야 합니다.
+  history.length = 0;
+  for (let i = 0; i < 10; i++) {
+    history.push({ role: 'user', parts: [{ text: 'q' + i }, { inlineData: { mimeType: 'image/jpeg', data: 'AAA' + i } }] });
+    history.push({ role: 'model', parts: [{ text: 'a' + i }] });
+  }
+  const c1 = buildContents([{ text: '다 풀었어요' }]);
+  note('buildContents first turn is user', c1[0].role === 'user', 'first=' + c1[0].role + ' n=' + c1.length);
+  note('buildContents last turn is the new user',
+    c1[c1.length - 1].role === 'user' && c1[c1.length - 1].parts[c1[c1.length - 1].parts.length - 1].text === '다 풀었어요',
+    JSON.stringify(c1[c1.length - 1].parts));
+  let alt = true;
+  for (let i = 1; i < c1.length; i++) if (c1[i].role === c1[i - 1].role) alt = false;
+  note('buildContents alternates roles', alt, c1.map(m => m.role[0]).join(''));
+  note('buildContents keeps only last image',
+    JSON.stringify(c1).split('"inlineData"').length - 1 === 1, 'images=' + (JSON.stringify(c1).split('"inlineData"').length - 1));
+
+  // 같은 역할이 연달아 있는 history 도 한 턴으로 합쳐 교대로 만듭니다.
+  history.length = 0;
+  history.push({ role: 'user', parts: [{ text: 'a' }] });
+  history.push({ role: 'user', parts: [{ text: 'b' }] });
+  history.push({ role: 'model', parts: [{ text: 'c' }] });
+  history.push({ role: 'user', parts: [{ text: 'd' }] });
+  const c2 = buildContents([{ text: 'e' }]);
+  let alt2 = true;
+  for (let i = 1; i < c2.length; i++) if (c2[i].role === c2[i - 1].role) alt2 = false;
+  note('buildContents merges same-role turns', alt2 && c2[0].role === 'user' && c2[c2.length - 1].role === 'user',
+    c2.map(m => m.role[0] + ':' + m.parts.length).join(' '));
+  history.length = 0;
 }
 
 (async () => { try { await run(); } catch (e) { results.push({ name: 'harness crash', pass: false, detail: String(e) }); }

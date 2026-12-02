@@ -721,14 +721,29 @@
   }
 
   function snapshot() {
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = theme().bg;
-    g.fillRect(0, 0, W, H);
-    g.drawImage(el.ai, 0, 0, W, H);
-    g.drawImage(el.pen, 0, 0, W, H);
-    return c.toDataURL('image/jpeg', 0.82).split(',')[1];
+    try {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      if (!g) return '';
+      g.fillStyle = theme().bg;
+      g.fillRect(0, 0, W, H);
+      g.drawImage(el.ai, 0, 0, W, H);
+      g.drawImage(el.pen, 0, 0, W, H);
+      const data = String(c.toDataURL('image/jpeg', 0.82) || '').split(',')[1] || '';
+      // 너무 짧으면 사실상 빈 이미지 — 요청에 실으면 400(invalid image)이 납니다.
+      return data.length >= 100 ? data : '';
+    } catch (_) { return ''; }
+  }
+
+  /* 칠판 사진을 Gemini 요청에 실을 수 있는 형태로만 돌려줍니다.
+     칠판이 비었거나 snapshot 이 비었거나 깨졌으면 null → inlineData 를 붙이지 않고
+     글만으로 물어봅니다(빈/깨진 inlineData 는 400 INVALID_ARGUMENT 의 원인). */
+  function boardImagePart() {
+    if (!boardHasContent()) return null;
+    const data = snapshot();
+    if (!data || data.length < 100) return null;
+    return { inlineData: { mimeType: 'image/jpeg', data } };
   }
 
   function updateHint() {
@@ -773,7 +788,7 @@
       r.title = '다시 읽어 주기';
       r.setAttribute('aria-label', '다시 읽어 주기');
       r.textContent = '🔊';
-      r.addEventListener('click', () => { unlockSpeech(); speak(text); });
+      r.addEventListener('click', () => { replaySpeech(text); });
       b.appendChild(r);
     }
     wrap.appendChild(b);
@@ -848,9 +863,14 @@
         u.rate = 0.95;
         u.pitch = 1.06;
         if (koVoice && /^ko/i.test(koVoice.lang)) u.voice = koVoice;
+        // 확인음은 지금 읽고 있던 것을 끊고 읽습니다.
+        if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       } else {
-        u.volume = 0;
+        // iOS 는 volume 0 을 '무음 발화'로 보고 아예 무시하거나 권한 풀기로
+        // 안 쳐줍니다. 0.01 로 아주 작게, 아주 빠르게 읽어 둡니다.
+        u.volume = 0.01;
         u.rate = 10;
+        u.pitch = 1;
       }
       speechSynthesis.speak(u);
     } catch (_) { /* noop */ }
@@ -863,8 +883,13 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
-  function speak(text) {
-    if (!ttsOn || !('speechSynthesis' in window)) return;
+  /* iOS 사파리에서 setTimeout 안의 speak() 는 '누른 순간(user gesture)' 밖으로
+     판정돼 무음이 됩니다. 그래서 cancel 뒤에도 기다리지 않고 같은 순간에 바로
+     speechSynthesis.speak() 를 부릅니다. cancel 은 '이미 읽는 중일 때만' 합니다. */
+  let ttsWarned = false;
+  function speak(text, opts = {}) {
+    if (!('speechSynthesis' in window)) return;
+    if (!ttsOn && !opts.force) return;
     const clean = stripForSpeech(text);
     if (!clean) return;
     try {
@@ -873,27 +898,42 @@
       // iOS 는 목소리 목록이 늦게 차서 처음엔 비어 있을 수 있어 한 번 더 찾아봅니다.
       if (!koVoice) pickVoice();
     } catch (_) { /* noop */ }
-    const say = () => {
-      try {
-        const u = new SpeechSynthesisUtterance(clean);
-        u.lang = 'ko-KR';
-        // 잘못된 voice 객체를 넣으면 무음이 되는 iOS 기기가 있어,
-        // 한국어 목소리를 확실히 찾았을 때만 지정하고 아니면 lang 만으로 재생합니다.
-        if (koVoice && /^ko/i.test(koVoice.lang)) u.voice = koVoice;
-        u.rate = 0.95;
-        u.pitch = 1.06;
-        speechSynthesis.speak(u);
-      } catch (_) { /* noop */ }
-    };
     try {
-      if (speechSynthesis.speaking || speechSynthesis.pending) {
-        speechSynthesis.cancel();
-        // iOS 는 cancel 직후 같은 순간의 speak 를 삼키는 경우가 있어 살짝 띄웁니다.
-        setTimeout(say, 60);
-      } else {
-        say();
-      }
-    } catch (_) { say(); }
+      // 읽는 중일 때만 끊습니다. (iOS 는 cancel 직후의 speak 를 삼키는 경우가
+      // 있어, 필요 없는 cancel 은 부르지 않습니다. 지연(setTimeout)은 두지 않습니다.)
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'ko-KR';
+      // 잘못된 voice 객체를 넣으면 무음이 되는 iOS 기기가 있어,
+      // 한국어 목소리를 확실히 찾았을 때만 지정하고 아니면 lang 만으로 재생합니다.
+      if (koVoice && /^ko/i.test(koVoice.lang)) u.voice = koVoice;
+      u.rate = 0.95;
+      u.pitch = 1.06;
+      u.volume = 1;
+      // 진단용: 1.2초가 지나도 발화가 '시작조차' 안 됐으면 콘솔에 한 번만 남깁니다
+      // (음량·무음 모드·발화 권한 문제인지 구분하려고). 화면에는 띄우지 않습니다.
+      let started = false;
+      u.onstart = () => { started = true; };
+      speechSynthesis.speak(u);
+      setTimeout(() => {
+        if (started || ttsWarned) return;
+        ttsWarned = true;
+        console.warn('[tutor] TTS 가 시작되지 않았어요 — 음량·무음 모드·발화 권한을 확인하세요', {
+          voices: (speechSynthesis.getVoices() || []).length, koVoice: !!koVoice, ttsOn,
+        });
+      }, 1200);
+    } catch (_) { /* noop */ }
+  }
+
+  /* 말풍선 옆 🔊 — 수동 재생은 소리 설정과 상관없이 '무조건' 들리게 합니다.
+     누른 그 순간(제스처 안)에 cancel → speak 를 동기로 이어서 부릅니다. */
+  function replaySpeech(text) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.cancel();
+    } catch (_) { /* noop */ }
+    speak(text, { force: true });
   }
   function stopSpeech() {
     if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (_) {} }
@@ -1026,7 +1066,21 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         parts: m.parts.map(p => (p.inlineData && !keepImg) ? { text: '[앞서 보낸 칠판 사진]' } : p),
       };
     });
-    return [...trimmed, { role: 'user', parts: userParts }];
+    // [중요] Gemini 는 대화의 '첫 턴이 반드시 user' 여야 합니다.
+    // history.slice(-16) 으로 자르면 첫 요소가 model 이 될 수 있어(그렇게 되면
+    // 400 INVALID_ARGUMENT: First turn must be user) 앞쪽 model 턴을 걷어냅니다.
+    while (trimmed.length && trimmed[0].role !== 'user') trimmed.shift();
+    // 같은 역할이 연달아 오면 한 턴으로 합칩니다(역할 교대 규칙 위반 400 방지).
+    const merged = [];
+    for (const m of trimmed) {
+      const last = merged[merged.length - 1];
+      if (last && last.role === m.role) last.parts = last.parts.concat(m.parts);
+      else merged.push({ role: m.role, parts: m.parts.slice() });
+    }
+    const last = merged[merged.length - 1];
+    if (last && last.role === 'user') last.parts = last.parts.concat(userParts);
+    else merged.push({ role: 'user', parts: userParts });
+    return merged;
   }
 
   async function requestOnce(model, contents, thinking) {
@@ -1242,7 +1296,8 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     addBubble('user', t);
     if (!getKey()) { demoReply(t); return; }
     const parts = [{ text: t }];
-    if (boardHasContent()) parts.push({ inlineData: { mimeType: 'image/jpeg', data: snapshot() } });
+    const shot = boardImagePart();
+    if (shot) parts.push(shot);
     runModel(parts);
   }
 
@@ -1266,7 +1321,13 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
 
   function reportError(e) {
     // 화면에는 다정한 말로, 괄호 안에 원인(400·403·404·429 등)만 살짝 남깁니다.
-    const code = e && e.status >= 300 ? ` (오류 ${e.status})` : '';
+    // 400 은 '어느 필드가 문제인지'를 알려면 구글이 준 메시지가 필요해서
+    // 앞 50자까지 함께 적습니다(예: 오류 400: Invalid JSON payload received ...).
+    let code = e && e.status >= 300 ? ` (오류 ${e.status})` : '';
+    if (e && e.status === 400) {
+      const why = String(e.message || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+      code = ` (오류 400${why ? ': ' + why : ''})`;
+    }
     const emptyWhy = e && e.kind === 'empty' ? ` (빈 답${e.message && e.message !== 'empty' ? ' · ' + e.message : ''})` : '';
     if (e.kind === 'key') {
       addNotice('API 키가 맞지 않는 것 같은데? ⚙️ API 키 설정에서 다시 확인해 줄래? 지금은 데모 문제로 놀 수 있어!' + code);
@@ -1298,6 +1359,11 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     if (e.kind === 'model') {
       addNotice('선생님 교과서(모델)를 못 찾았어. ⚙️ API 키 설정에서 ‘연결 테스트’를 한 번 눌러 줄래?' + code);
       console.warn('[tutor] model', e);
+      return;
+    }
+    if (e.status === 400) {
+      addNotice('보낸 문제를 선생님이 알아듣지 못했대. 한 번 더 보내 볼까?' + code);
+      console.warn('[tutor] 400 detail', e.message, e);
       return;
     }
     addNotice('선생님이 지금 대답을 못 했어. 잠시 뒤에 다시 눌러 줄래?' + (code || emptyWhy));
@@ -1610,6 +1676,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       if (!f) return;
       try {
         const data = await fileToJpeg(f, 1200);
+        if (!data || data.length < 100) throw new Error('empty image');
         const url = 'data:image/jpeg;base64,' + data;
         const typed = el.input.value.trim();
         const say = typed || '이 문제를 같이 풀어 주세요!';
@@ -1649,7 +1716,10 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         addBubble('user', btn.textContent.trim());
         if (act === 'new') { cancelAnim(); aiCmds = []; renderAI(); }
         const parts = [{ text: texts[act] }];
-        if (act !== 'new' && boardHasContent()) parts.push({ inlineData: { mimeType: 'image/jpeg', data: snapshot() } });
+        if (act !== 'new') {
+          const shot = boardImagePart();
+          if (shot) parts.push(shot);
+        }
         runModel(parts);
       });
     });
