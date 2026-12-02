@@ -873,10 +873,90 @@
   })();
   let ttsSeq = 0;                    // 말이 겹칠 때 '가장 최근 말'만 들리게 하는 번호
   let ttsFails = 0, ttsFailUntil = 0; // 연달아 실패하면 잠깐 쉬었다 다시 시도
+  let ttsCause = '';                 // 마지막 실패 원인 (진단용)
+  let ttsHinted = false;             // 원인 안내는 한 번만
+  /* 재생기 두 가지 — iOS 사파리에서 사람 목소리가 '늘' 들리게.
+     · 1순위 AudioContext: 누른 순간에 한 번 resume 해 두면, 1~3초 뒤 fetch 가
+       끝난 다음 재생해도 iOS 가 막지 않습니다. (이번 수리의 핵심)
+     · 2순위 <audio>: AudioContext 가 없거나 디코드가 안 될 때만. */
   let audioEl = null, audioReady = false, silentUrl = '';
-  const ttsCache = new Map();        // text → blob URL
+  let audioCtx = null, audioCtxReady = false, ctxSource = null;
+  const ttsCache = new Map();        // text → { blob, buf, url } (buf·url 은 필요할 때 만듦)
 
-  /* iOS 사파리는 '누른 순간' 밖에서 시작한 소리를 막습니다. 한 번 눌렀을 때
+  /* ---------- 1순위: AudioContext ---------- */
+  function getAudioCtx() {
+    if (audioCtx) return audioCtx;
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    try { audioCtx = new C(); } catch (_) { audioCtx = null; }
+    return audioCtx;
+  }
+  function ctxResume() {
+    const c = getAudioCtx();
+    if (!c) return Promise.resolve(false);
+    try {
+      if (c.state === 'running') return Promise.resolve(true);
+      return Promise.resolve(c.resume()).then(() => c.state === 'running').catch(() => false);
+    } catch (_) { return Promise.resolve(false); }
+  }
+  /* 클릭 핸들러의 '동기 구간'에서 부릅니다. iOS 는 이 순간에만 소리를 열어 주고,
+     1프레임(무음) 버퍼를 한 번 재생해 컨텍스트를 깨워 두면 그 뒤로는 안 막힙니다. */
+  function warmAudioCtx() {
+    const c = getAudioCtx();
+    if (!c) return;
+    try { c.resume(); } catch (_) { /* noop */ }
+    try {
+      const b = c.createBuffer(1, 1, c.sampleRate || 24000);
+      const s = c.createBufferSource();
+      s.buffer = b;
+      s.connect(c.destination);
+      s.start(0);
+      audioCtxReady = true;
+    } catch (_) { /* noop */ }
+  }
+  function stopCtxSource() {
+    if (!ctxSource) return;
+    const s = ctxSource;
+    ctxSource = null;
+    try { s.stop(); } catch (_) { /* noop */ }
+    try { s.disconnect(); } catch (_) { /* noop */ }
+  }
+  /* WAV·MP3 blob → AudioBuffer. 실패하면 null 을 돌려 <audio> 로 폴백합니다. */
+  function decodeAudio(blob) {
+    const c = getAudioCtx();
+    if (!c || !blob || typeof blob.arrayBuffer !== 'function') return Promise.resolve(null);
+    return blob.arrayBuffer().then(ab => new Promise((resolve) => {
+      let done = false;
+      const ok = (b) => { if (!done) { done = true; resolve(b || null); } };
+      const no = () => { if (!done) { done = true; resolve(null); } };
+      try {
+        const p = c.decodeAudioData(ab, ok, no);
+        if (p && typeof p.then === 'function') p.then(ok).catch(no);
+      } catch (_) { no(); }
+    })).catch(() => null);
+  }
+  async function playBuffer(buf, seq) {
+    const c = getAudioCtx();
+    if (!c || !buf) return false;
+    stopCtxSource();
+    if (!await ctxResume()) return false;
+    if (seq !== ttsSeq) return true;      // 그새 다음 말이 시작됨
+    try {
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      s.connect(c.destination);
+      s.onended = () => { if (ctxSource === s) ctxSource = null; };
+      s.start(0);
+      ctxSource = s;
+      return true;
+    } catch (e) {
+      console.warn('[tutor] AudioContext 재생 실패 — <audio> 로 넘어갑니다', e && e.name);
+      return false;
+    }
+  }
+
+  /* ---------- 2순위: <audio> ----------
+     iOS 사파리는 '누른 순간' 밖에서 시작한 소리를 막습니다. 한 번 눌렀을 때
      같은 <audio> 로 아주 짧은 무음을 재생해 두면, 그 뒤에는 응답이 온 다음에
      재생해도 소리가 납니다. (speechSynthesis 쪽 unlockSpeech 와 같은 원리) */
   function getAudioEl() {
@@ -892,6 +972,7 @@
     return audioEl;
   }
   function unlockAudio() {
+    warmAudioCtx();           // 1순위(AudioContext) 잠금을 '누른 순간'에 풀어 둡니다
     if (audioReady) return;
     try {
       if (!silentUrl) silentUrl = URL.createObjectURL(wavFromPcm(new Uint8Array(1600), 8000)); // 0.1초 무음
@@ -952,18 +1033,16 @@
     walk(json);
     return found;
   }
-  function blobUrlFromAudio(part) {
+  function blobFromAudio(part) {
     const bytes = b64ToBytes(part.data);
     if (!bytes || bytes.length < 600) return null;
     const mime = String(part.mime || '');
     const rate = Number((mime.match(/rate=(\d+)/i) || [])[1]) || 24000;
     const riff = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
     const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
-    let blob;
-    if (riff || /wav/i.test(mime)) blob = new Blob([bytes], { type: 'audio/wav' });
-    else if (id3 || /mpeg|mp3/i.test(mime)) blob = new Blob([bytes], { type: 'audio/mpeg' });
-    else blob = wavFromPcm(bytes, rate);   // 3.1·2.5 는 머리 없는 PCM
-    return URL.createObjectURL(blob);
+    if (riff || /wav/i.test(mime)) return new Blob([bytes], { type: 'audio/wav' });
+    if (id3 || /mpeg|mp3/i.test(mime)) return new Blob([bytes], { type: 'audio/mpeg' });
+    return wavFromPcm(bytes, rate);   // 3.1·2.5 는 머리 없는 PCM → WAV 헤더를 씌움
   }
 
   /* 오류 본문이 object 일 때도, 배열([{error:…}]) 일 때도 사람이 읽을 메시지를 꺼냅니다. */
@@ -999,13 +1078,22 @@
     }
     return findAudioPart(data);
   }
-  /* 2.5 방식: generateContent — 머리 없는 PCM(audio/L16) 이 옵니다 */
-  async function ttsByGenerateContent(model, text) {
+  /* [핵심 수리] 사람 목소리 만들기 — x-goog-api-key 헤더를 쓰지 않고
+     ?key= 쿼리 파라미터로 보냅니다. 브라우저에서 커스텀 헤더는 CORS 프리플라이트를
+     부르거나(=차단되면 'network' 오류) 막혀서, 정상 동작하는 글·사진 generateContent
+     요청과 똑같은 모습(Content-Type 하나뿐)으로 보냅니다.
+     3.8 계열만 말투를 speech_metadata.style 로 넘기고, 그 필드를 모르는 서버(400)면
+     필드 없이 한 번 더 시도합니다(ttsTry). 응답 모양(WAV / 머리 없는 PCM / MP3)은
+     findAudioPart·blobFromAudio 가 모두 처리합니다. */
+  function usesSpeechStyle(model) { return /^gemini-3\.8/i.test(String(model || '')); }
+  async function ttsByGenerateContent(model, text, withStyle) {
+    const part = { text };
+    if (withStyle) part.speech_metadata = { style: TTS_STYLE };
     const res = await fetchT(`${API}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getKey())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
+        contents: [{ parts: [part] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
@@ -1018,6 +1106,19 @@
       throw new ApiError(res.status, msg, classify(res.status, msg));
     }
     return findAudioPart(data);
+  }
+  /* 3.8: 말투(style) 붙여서 → 400 이면 말투 없이 한 번 더 */
+  async function ttsTry(model, text) {
+    const style = usesSpeechStyle(model);
+    try {
+      return await ttsByGenerateContent(model, text, style);
+    } catch (e) {
+      if (style && e && e.status === 400 && e.kind !== 'key' && e.kind !== 'rate') {
+        console.info('[tutor] speech_metadata 없이 다시 시도합니다', model);
+        return await ttsByGenerateContent(model, text, false);
+      }
+      throw e;
+    }
   }
 
   /* 이름이 바뀌어도 살아남게 — 이 키에 열려 있는 TTS 모델을 API에 직접 물어봅니다. */
@@ -1043,31 +1144,43 @@
     return out;
   }
 
-  async function fetchTtsUrl(text) {
+  /* 원인 이름 — 화면에 '왜 아이폰 목소리로 읽는지' 한 줄로 알려 주려고 모읍니다. */
+  function causeOf(e) {
+    if (!e) return 'model';
+    if (e.name === 'TypeError' || e.name === 'NetworkError') return 'network';
+    return e.kind || 'api';
+  }
+  function isNetErr(e) {
+    const n = e && e.name;
+    return n === 'TypeError' || n === 'NetworkError';
+  }
+
+  /* 목소리 한 마디를 Blob 으로 만들어 옵니다. 실패하면 null (→ 아이폰 목소리). */
+  async function fetchTtsClip(text) {
     const list = [];
     const add = (m) => { if (m && !list.includes(m)) list.push(m); };
     add(ttsModel);
     TTS_MODELS.forEach(add);
 
-    let lastErr = null, asked = false, serverFails = 0;
+    let lastErr = null, asked = false, serverFails = 0, hard = false;
     for (let i = 0; i < list.length && i < 4; i++) {
       const model = list[i];
       try {
-        const part = /^gemini-2\./i.test(model)
-          ? await ttsByGenerateContent(model, text)
-          : await ttsByInteractions(model, text);
+        const part = await ttsTry(model, text);
         if (!part) throw new ApiError(200, 'no audio', 'empty');
-        const url = blobUrlFromAudio(part);
-        if (!url) throw new ApiError(200, 'bad audio', 'empty');
+        const blob = blobFromAudio(part);
+        if (!blob) throw new ApiError(200, 'bad audio', 'empty');
         ttsModel = model;
+        ttsCause = '';
         try { localStorage.setItem(LS.ttsModel, model); } catch (_) { /* noop */ }
-        return url;
+        return { blob };
       } catch (e) {
         lastErr = e;
+        ttsCause = causeOf(e);
         // 키·한도·네트워크·시간 초과는 다른 모델을 찔러도 같습니다 — 바로 아이폰 목소리로.
-        if (e && (e.kind === 'key' || e.kind === 'rate' || e.kind === 'network' || e.kind === 'timeout')) break;
+        if (isNetErr(e) || (e && (e.kind === 'key' || e.kind === 'rate' || e.kind === 'network' || e.kind === 'timeout'))) { hard = true; break; }
         // 서버가 붐비면(503) 한 번만 다른 모델로 넘어가고, 또 그러면 그만 기다립니다.
-        if (e && e.kind === 'server' && ++serverFails >= 2) break;
+        if (e && e.kind === 'server' && ++serverFails >= 2) { hard = true; break; }
         // 모델 이름이 사라졌으면(404·400) 이 키에 열려 있는 TTS 모델을 물어봐 이어서.
         if (!asked && (e.status === 404 || e.status === 400 || e.kind === 'model')) {
           asked = true;
@@ -1076,19 +1189,39 @@
         }
       }
     }
-    if (lastErr) console.warn('[tutor] 제미나이 목소리를 못 만들어 아이폰 목소리로 넘어갑니다', lastErr.status || lastErr.message || lastErr);
+    // 마지막 한 번 — Interactions 엔드포인트(3.8 원래 방식). 위에서 다 막혔을 때만.
+    if (!hard) {
+      const model = ttsModel || TTS_MODELS[0];
+      try {
+        const part = await ttsByInteractions(model, text);
+        const blob = part ? blobFromAudio(part) : null;
+        if (blob) {
+          ttsModel = model;
+          ttsCause = '';
+          try { localStorage.setItem(LS.ttsModel, model); } catch (_) { /* noop */ }
+          return { blob };
+        }
+      } catch (e) {
+        if (!lastErr) lastErr = e;
+        if (!ttsCause) ttsCause = causeOf(e);
+      }
+    }
+    if (lastErr) {
+      console.warn('[tutor] 제미나이 목소리를 못 만들어 아이폰 목소리로 넘어갑니다',
+        '· 원인:', ttsCause, '·', (lastErr && (lastErr.status || lastErr.message || lastErr)));
+    }
     return null;
   }
 
-  function cachePut(text, url) {
-    ttsCache.set(text, url);
+  function cachePut(text, clip) {
+    ttsCache.set(text, clip);
     while (ttsCache.size > TTS_CACHE_MAX) {
       const first = ttsCache.entries().next();
       if (first.done) break;
-      const [k, u] = first.value;
+      const [k, old] = first.value;
       ttsCache.delete(k);
       const playing = audioEl && (audioEl.currentSrc || audioEl.src);
-      if (u !== playing) { try { URL.revokeObjectURL(u); } catch (_) { /* noop */ } }
+      if (old && old.url && old.url !== playing) { try { URL.revokeObjectURL(old.url); } catch (_) { /* noop */ } }
     }
   }
 
@@ -1107,22 +1240,38 @@
     return true;
   }
 
+  /* 한 마디 재생 — ① AudioContext(디코딩한 버퍼) ② 안 되면 <audio>(blob)
+     iOS 사파리는 fetch 뒤에 <audio>.src 를 바꿔 재생하는 것을 자주 막지만,
+     제스처 안에서 resume 해 둔 AudioContext 는 그 뒤에도 막지 않습니다. */
+  async function playClip(clip, seq) {
+    if (!clip) return false;
+    if (clip.buf === undefined) clip.buf = await decodeAudio(clip.blob);  // 실패하면 null
+    if (clip.buf && await playBuffer(clip.buf, seq)) return true;
+    if (!clip.url) { try { clip.url = URL.createObjectURL(clip.blob); } catch (_) { /* noop */ } }
+    if (!clip.url) { ttsCause = 'playback'; return false; }
+    const ok = await playUrl(clip.url, seq);
+    if (!ok) ttsCause = 'playback';
+    return ok;
+  }
+
   /* 제미나이 목소리로 말해 봅니다. 성공하면 true. */
   async function naturalSpeak(text, seq) {
-    if (!getKey() || navigator.onLine === false) return false;
+    // 데모 모드(키 없음)는 조용히 아이폰 목소리 (안내도 띄우지 않음 — 위 데모 안내가 한다)
+    if (!getKey()) return false;
+    if (navigator.onLine === false) { ttsCause = 'network'; return false; }
     if (Date.now() < ttsFailUntil) return false;
-    const cached = ttsCache.get(text);
-    if (cached) return playUrl(cached, seq);
-    const url = await fetchTtsUrl(text);
-    if (!url) {
+    const hit = ttsCache.get(text);
+    if (hit) return playClip(hit, seq);
+    const clip = await fetchTtsClip(text);
+    if (!clip) {
       ttsFails++;
       ttsFailUntil = ttsFails >= 2 ? Date.now() + 120000 : 0;  // 두 번 실패하면 2분 쉼
       return false;
     }
     ttsFails = 0; ttsFailUntil = 0;
-    if (seq !== ttsSeq) { try { URL.revokeObjectURL(url); } catch (_) { /* noop */ } return true; }
-    cachePut(text, url);
-    return playUrl(url, seq);
+    if (seq !== ttsSeq) return true;   // 그새 다음 말이 시작됨 — 만들기만 하고 버림
+    cachePut(text, clip);
+    return playClip(clip, seq);
   }
 
   let koVoice = null;
@@ -1217,6 +1366,35 @@
     } catch (_) { /* noop */ }
   }
 
+  /* [진단] 사람 목소리가 안 돼서 아이폰 목소리로 읽을 때, 왜 그런지 한 번만
+     작게 알려 줍니다(키 오류·한도 초과·모델 오류·네트워크). 아이 말풍선을 가리지 않게
+     화면 밑에 짧게 뜨고 5초 뒤 사라집니다. 그 뒤로는 콘솔에만 남깁니다. */
+  const TTS_CAUSE_TEXT = {
+    nokey: '키 없음', key: '키 오류', rate: '한도 초과',
+    network: '네트워크', timeout: '응답 지연',
+    server: '모델 오류', model: '모델 오류', empty: '모델 오류', api: '모델 오류',
+    playback: '재생 차단', blocked: '막힘',
+  };
+  function ttsHint(cause) {
+    const why = cause || ttsCause || 'model';
+    const label = TTS_CAUSE_TEXT[why] || '연결 문제';
+    try {
+      if (el.btnTTS) el.btnTTS.title = `선생님 목소리를 못 써서 아이폰 목소리로 읽어요 (${label})`;
+    } catch (_) { /* noop */ }
+    console.info('[tutor] 제미나이 목소리 대신 아이폰 목소리로 읽습니다 —', why);
+    if (ttsHinted) return;
+    ttsHinted = true;
+    try {
+      const d = document.createElement('div');
+      d.className = 'tts-hint';
+      d.setAttribute('role', 'status');
+      d.textContent = `🔈 사람 목소리를 못 써서 아이폰 목소리로 읽어요 · ${label}`;
+      document.body.appendChild(d);
+      setTimeout(() => d.classList.add('out'), 4200);
+      setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 5000);
+    } catch (_) { /* noop */ }
+  }
+
   /* 선생님 말 한 마디 — ① 제미나이 목소리 → (실패하면) ② 아이폰 목소리 */
   function speak(text, opts = {}) {
     if (!ttsOn && !opts.force) return;
@@ -1226,8 +1404,9 @@
     const seq = ttsSeq;
     const say = clean.slice(0, 800);
     naturalSpeak(say, seq).then(ok => {
-      if (!ok && seq === ttsSeq) robotSpeak(clean);
-    }).catch(() => { if (seq === ttsSeq) robotSpeak(clean); });
+      // 키가 없으면(데모 모드) 원인 안내 없이 조용히 아이폰 목소리로
+      if (!ok && seq === ttsSeq) { if (getKey()) ttsHint(); robotSpeak(clean); }
+    }).catch(() => { if (seq === ttsSeq) { if (getKey()) ttsHint(); robotSpeak(clean); } });
   }
 
   /* 말풍선 옆 🔊 — 수동 재생은 소리 설정과 상관없이 '무조건' 들리게 합니다.
@@ -1238,6 +1417,7 @@
   }
   function stopSpeech() {
     ttsSeq++;
+    stopCtxSource();
     if (audioEl) { try { audioEl.pause(); } catch (_) { /* noop */ } }
     if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (_) { /* noop */ } }
   }
@@ -2224,9 +2404,14 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       get theme() { return themeName; },
       get tts() {
         return {
-          on: ttsOn, model: ttsModel, cache: ttsCache.size, ready: audioReady,
-          playing: !!(audioEl && !audioEl.paused && audioEl.currentTime > 0),
+          on: ttsOn, model: ttsModel, cache: ttsCache.size,
+          ready: audioReady || audioCtxReady,
+          ctx: audioCtx ? audioCtx.state : 'none',
+          ctxPlaying: !!ctxSource,
+          sec: (ctxSource && ctxSource.buffer) ? Math.round(ctxSource.buffer.duration * 100) / 100 : 0,
+          playing: !!ctxSource || !!(audioEl && !audioEl.paused && audioEl.currentTime > 0),
           src: audioEl ? String(audioEl.src).slice(0, 5) : '',
+          cause: ttsCause,
         };
       },
       get ttsSeq() { return ttsSeq; },
