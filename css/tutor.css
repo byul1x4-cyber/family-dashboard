@@ -37,6 +37,21 @@ body[data-theme="white"]{
 
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%;margin:0}
+
+/* iOS 사파리 대응 — 칠판을 손가락으로 꾹 누르면 뜨는
+   '복사하기 · 찾아보기 · 번역' 팝업과 파란 선택 막대를 없앱니다.
+   글자를 입력하는 칸(input·textarea)만 선택을 허용합니다. */
+html,body{
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+  user-select:none;
+}
+input,textarea,[contenteditable="true"]{
+  -webkit-user-select:text;
+  -webkit-touch-callout:default;
+  user-select:text;
+}
 body{
   font-family:"Jua","Gaegu",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   color:var(--ink);
@@ -113,8 +128,20 @@ body[data-theme="white"] .board{
     radial-gradient(circle at 78% 82%, rgba(0,0,0,.18), transparent 52%);
 }
 body[data-theme="white"] .board::before{opacity:0}
-.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1}
+.board canvas{
+  position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-user-drag:none;
+}
 #penLayer{touch-action:none;cursor:crosshair;z-index:2}
+
+/* 칠판·헤더·도구·대화창은 글자 선택 대상이 아닙니다 (비입력 UI) */
+.topbar,.brand,.tools,.quick,.demo-banner,.panel,.chat,.btn,.chip,.tbtn,.cbtn,.swatch{
+  -webkit-user-select:none;-webkit-touch-callout:none;user-select:none;
+}
 
 .board-hint{
   position:absolute;inset:0;z-index:3;pointer-events:none;

@@ -17,7 +17,11 @@
     color: 'tutor.penColor',
     width: 'tutor.penWidth',
   };
-  const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  /* 모델 이름은 구글이 자주 바꿉니다(gemini-2.0-flash → 2.5 → 3.8 …).
+     ① 항상 최신 flash 를 가리키는 별칭(v1beta 전용)부터
+     ② 지금의 안정 버전 ③ 그래도 모델을 못 찾으면(404) 이 키에 열려 있는 모델을
+     API에 직접 물어봐서 고릅니다. */
+  const MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-2.5-flash'];
   const API = 'https://generativelanguage.googleapis.com/v1beta';
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -546,6 +550,21 @@
     el.pen.addEventListener('pointerleave', (e) => { if (!el.pen.hasPointerCapture || !e.buttons) end(); });
   }
 
+  /* iOS 사파리: 칠판을 꾹 누르거나 끌 때 뜨는 '복사하기·찾아보기·번역' 메뉴와
+     파란 선택 막대를 막습니다(css 의 user-select·touch-callout 과 이중으로). */
+  function bindTouchGuards() {
+    const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+    ['selectstart', 'dragstart', 'contextmenu'].forEach(t => {
+      el.board.addEventListener(t, stop, { passive: false });
+      el.pen.addEventListener(t, stop, { passive: false });
+      el.ai.addEventListener(t, stop, { passive: false });
+    });
+    // 손글씨 레이어(펜)는 기존 포인터 로직에 맡기고, 나머지 칠판 영역만 막습니다.
+    const guard = (e) => { if (e.target === el.pen) return; stop(e); };
+    el.board.addEventListener('touchstart', guard, { passive: false });
+    el.board.addEventListener('touchmove', guard, { passive: false });
+  }
+
   function boardHasContent() {
     return aiCmds.length > 0 || strokes.length > 0;
   }
@@ -768,43 +787,8 @@
 예시: {"text":"좋아, 7이 10이 되려면 3개가 더 필요해! 5를 3과 2로 가를 수 있을까?","boardCommands":[{"type":"clear"},{"type":"text","x":90,"y":80,"text":"7 + 5 = ?","size":72},{"type":"items","x":100,"y":220,"item":"apple","count":7,"perRow":7,"size":44},{"type":"step","x":600,"y":240,"n":1,"text":"5를 가르면?","size":34}]}
 boardCommands 가 필요 없으면 빈 배열 [] 로.`;
 
-  const SCHEMA = {
-    type: 'object',
-    properties: {
-      text: { type: 'string', description: '민국이에게 할 말 (한국어 2~4문장)' },
-      boardCommands: {
-        type: 'array',
-        description: '칠판에 그릴 명령 목록',
-        items: {
-          type: 'object',
-          properties: {
-            type: { type: 'string', enum: ['text', 'circle', 'box', 'underline', 'line', 'vline', 'arrow', 'items', 'clock', 'step', 'clear'] },
-            x: { type: 'number' },
-            y: { type: 'number' },
-            x2: { type: 'number' },
-            y2: { type: 'number' },
-            w: { type: 'number' },
-            h: { type: 'number' },
-            r: { type: 'number' },
-            text: { type: 'string' },
-            size: { type: 'number' },
-            color: { type: 'string' },
-            align: { type: 'string' },
-            count: { type: 'number' },
-            perRow: { type: 'number' },
-            item: { type: 'string' },
-            hour: { type: 'number' },
-            minute: { type: 'number' },
-            n: { type: 'number' },
-            width: { type: 'number' },
-          },
-          required: ['type'],
-        },
-      },
-    },
-    required: ['text', 'boardCommands'],
-  };
-
+  /* 예전엔 responseSchema(SCHEMA)로 JSON 구조를 강제했는데, 모델 버전에 따라
+     400 INVALID_ARGUMENT 가 나서 뺐습니다. 형식은 SYSTEM_PROMPT 와 parseReply 가 잡습니다. */
   let history = []; // {role:'user'|'model', parts:[...]}
 
   function getKey() {
@@ -821,10 +805,12 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
 
   function classify(status, msg) {
     const m = String(msg || '');
-    if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID|permission denied|PERMISSION_DENIED/i.test(m)) return 'key';
+    // 키 문제는 '키가 틀렸다'는 안내로 바로 처리합니다 (400 이어도 마찬가지).
+    if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID|api key expired|permission denied|PERMISSION_DENIED/i.test(m)) return 'key';
     if (status === 429 || /quota|RESOURCE_EXHAUSTED|rate limit/i.test(m)) return 'quota';
-    if (status === 404 || /not found|not supported|does not support/i.test(m)) return 'model';
-    if (status === 400 && /thinking|unknown name|invalid json payload/i.test(m)) return 'retry';
+    if (status === 404 || /not found|not supported|does not support|not available/i.test(m)) return 'model';
+    // 400 은 대부분 '이 모델이 모르는 설정'(thinking·schema 등)이라 다음 모델로 넘어가 봅니다.
+    if (status === 400) return 'retry';
     if (status >= 500) return 'server';
     return 'api';
   }
@@ -842,14 +828,17 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   }
 
   async function requestOnce(model, contents, thinking) {
+    // responseSchema 는 모델·버전에 따라 400(INVALID_ARGUMENT)을 내기 쉬워 뺐습니다.
+    // JSON 으로만 답하라고는 프롬프트(systemInstruction)에서 이미 단단히 지시하고,
+    // 답은 아래 parseReply() 가 느슨하게 풀어냅니다.
     const cfg = {
       temperature: 0.75,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
-      responseSchema: SCHEMA,
     };
+    // thinkingConfig 는 2.5 이상 모델만 알아듣습니다. 넘겨받았을 때만 넣습니다(기본은 생략).
     if (thinking !== null && thinking !== undefined) cfg.thinkingConfig = { thinkingBudget: thinking };
-    const res = await fetch(`${API}/models/${model}:generateContent?key=${encodeURIComponent(getKey())}`, {
+    const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getKey())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -864,31 +853,72 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       throw new ApiError(res.status, msg, classify(res.status, msg));
     }
     const cand = data?.candidates?.[0];
-    const raw = (cand?.content?.parts || []).map(p => p.text).filter(Boolean).join('').trim();
+    // 생각 과정(thought) 조각은 답이 아니므로 빼고, 답 텍스트만 이어 붙입니다.
+    const raw = (cand?.content?.parts || [])
+      .filter(p => p && !p.thought)
+      .map(p => p.text).filter(Boolean).join('').trim();
     if (!raw) {
       if (data?.promptFeedback?.blockReason) throw new ApiError(200, 'blocked', 'blocked');
-      throw new ApiError(200, 'empty', 'empty');
+      // MAX_TOKENS(생각하다 토큰을 다 씀) 등 → 윗단계에서 생각을 끄고 한 번 더 시도합니다.
+      throw new ApiError(200, String(cand?.finishReason || 'EMPTY'), 'empty');
     }
-    return { raw, ...parseReply(raw) };
+    return { raw, model, ...parseReply(raw) };
   }
 
   function parseReply(raw) {
     let s = String(raw).trim();
-    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+    // ```json … ``` 코드블록을 벗겨 냅니다.
+    const fence = s.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);
     if (fence) s = fence[1].trim();
-    const tryParse = (t) => {
-      try {
-        const o = JSON.parse(t);
-        if (o && typeof o === 'object') {
-          return { text: String(o.text || ''), cmds: Array.isArray(o.boardCommands) ? o.boardCommands : (Array.isArray(o.board_commands) ? o.board_commands : []) };
-        }
-      } catch (_) { /* noop */ }
-      return null;
+
+    const norm = (o) => {
+      if (!o || typeof o !== 'object') return null;
+      const text = String(o.text ?? o.say ?? o.message ?? o.answer ?? '').trim();
+      let cmds = o.boardCommands ?? o.board_commands ?? o.commands ?? [];
+      if (typeof cmds === 'string') { try { cmds = JSON.parse(cmds); } catch (_) { cmds = []; } }
+      if (!Array.isArray(cmds)) cmds = [];
+      if (!text && !cmds.length) return null;
+      return { text, cmds };
     };
-    return tryParse(s) || (() => {
-      const m = s.match(/\{[\s\S]*\}/);
-      return (m && tryParse(m[0])) || { text: s.slice(0, 600), cmds: [] };
-    })();
+    const jsonParse = (t) => { try { return norm(JSON.parse(t)); } catch (_) { return null; } };
+
+    // ① 통째로 JSON
+    let got = jsonParse(s);
+    // ② 앞뒤에 말이 섞였으면 첫 { … } 덩어리만 잘라서
+    if (!got) {
+      const a = s.indexOf('{'), b = s.lastIndexOf('}');
+      if (a >= 0 && b > a) got = jsonParse(s.slice(a, b + 1));
+    }
+    if (got) return got;
+    // ③ JSON 이 아니면: 그냥 말이면 그대로 말풍선으로, JSON 처럼 보이는데 깨졌으면 비웁니다.
+    if (/^[\[{]/.test(s)) return { text: '', cmds: [] };
+    return { text: s.slice(0, 600), cmds: [] };
+  }
+
+  let discoveredModels = null;
+
+  /* 이 키에 열려 있는 '글쓰기 가능한(Gemini flash)' 모델을 API에 직접 물어봅니다.
+     실패해도 조용히 빈 목록으로 넘어갑니다. */
+  async function discoverModels() {
+    if (discoveredModels) return discoveredModels;
+    const out = [];
+    try {
+      const res = await fetch(`${API}/models?pageSize=200&key=${encodeURIComponent(getKey())}`);
+      if (!res.ok) { discoveredModels = out; return out; }
+      const data = await res.json().catch(() => null);
+      const names = (data?.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => /^gemini/i.test(n) && /flash/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(n));
+      const rank = (n) => {
+        const v = n.match(/gemini-(\d+)(?:[.-](\d+))?/);
+        const ver = v ? Number(v[1]) + (v[2] ? Number(v[2]) / 10 : 0) : 0;
+        return ver + (/latest/i.test(n) ? 0.5 : 0) + (/lite/i.test(n) ? -1 : 0) + (/(preview|exp)/i.test(n) ? -0.3 : 0);
+      };
+      out.push(...names.sort((a, b) => rank(b) - rank(a)).slice(0, 4));
+    } catch (_) { /* 오프라인 등 — 무시 */ }
+    discoveredModels = out;
+    return out;
   }
 
   async function callGemini(userParts) {
@@ -896,20 +926,34 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     if (!key) throw new ApiError(401, 'no key', 'key');
     if (navigator.onLine === false) throw new ApiError(0, 'offline', 'network');
     const contents = buildContents(userParts);
-    const attempts = [
-      { model: MODELS[0], thinking: 0 },
-      { model: MODELS[0], thinking: null },
-      { model: MODELS[1], thinking: null },
-    ];
+
+    const queue = MODELS.map(m => ({ model: m, thinking: null }));
+    const tried = new Set();
+    let asked = false;      // 모델 목록을 API에 물어봤는지
     let last = null;
-    for (const a of attempts) {
+
+    while (queue.length) {
+      const a = queue.shift();
+      const sig = a.model + '#' + a.thinking;
+      if (tried.has(sig)) continue;
+      tried.add(sig);
       try {
         return await requestOnce(a.model, contents, a.thinking);
       } catch (e) {
         last = e;
         if (e.kind === 'key' || e.kind === 'quota' || e.kind === 'blocked' || e.kind === 'network') throw e;
-        if (e.kind === 'api' && e.status === 400) throw e;      // 요청 형식 오류 — 모델을 바꿔도 같습니다
-        // model / retry / empty / server → 다음 시도
+        // 답이 비었으면(생각에 토큰을 다 쓴 경우 등) 같은 모델을 '생각 끄고' 한 번 더
+        if (e.kind === 'empty' && a.thinking === null) {
+          queue.unshift({ model: a.model, thinking: 0 });
+          continue;
+        }
+        // 모델 이름이 사라졌으면(404) 이 키에 열려 있는 모델을 물어봐서 이어서 시도
+        if (!asked && (e.status === 404 || e.kind === 'model')) {
+          asked = true;
+          const found = await discoverModels();
+          found.forEach(m => queue.push({ model: m, thinking: null }));
+        }
+        // 그 밖(400·500·빈 답)은 다음 후보 모델로 넘어갑니다.
       }
     }
     throw last || new ApiError(0, 'unknown', 'api');
@@ -958,13 +1002,16 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   }
 
   function reportError(e) {
+    // 화면에는 다정한 말로, 괄호 안에 원인(400·403·404·429 등)만 살짝 남깁니다.
+    const code = e && e.status >= 300 ? ` (오류 ${e.status})` : '';
+    const emptyWhy = e && e.kind === 'empty' ? ` (빈 답${e.message && e.message !== 'empty' ? ' · ' + e.message : ''})` : '';
     if (e.kind === 'key') {
-      addNotice('API 키가 맞지 않는 것 같은데? ⚙️ API 키 설정에서 다시 확인해 줄래? 지금은 데모 문제로 놀 수 있어!');
+      addNotice('API 키가 맞지 않는 것 같은데? ⚙️ API 키 설정에서 다시 확인해 줄래? 지금은 데모 문제로 놀 수 있어!' + code);
       el.btnKey.classList.add('has-none');
       return;
     }
     if (e.kind === 'quota') {
-      addNotice('오늘은 무료 사용량을 다 썼대! 조금 있다가 다시 해 보자. (내일이 되면 다시 넉넉해져 😊)');
+      addNotice('오늘은 무료 사용량을 다 썼대! 조금 있다가 다시 해 보자. (내일이 되면 다시 넉넉해져 😊)' + code);
       return;
     }
     if (e.kind === 'network') {
@@ -975,7 +1022,12 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       addNotice('이 문제는 선생님이 대답하기 어려운 내용이래. 다른 문제로 해 볼까?');
       return;
     }
-    addNotice('선생님이 지금 대답을 못 했어. 잠시 뒤에 다시 눌러 줄래?');
+    if (e.kind === 'model') {
+      addNotice('선생님 교과서(모델)를 못 찾았어. ⚙️ API 키 설정에서 ‘연결 테스트’를 한 번 눌러 줄래?' + code);
+      console.warn('[tutor] model', e);
+      return;
+    }
+    addNotice('선생님이 지금 대답을 못 했어. 잠시 뒤에 다시 눌러 줄래?' + (code || emptyWhy));
     console.warn('[tutor]', e);
   }
 
@@ -1333,6 +1385,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       const k = el.keyInput.value.trim();
       if (!k) { setKeyMsg('키를 붙여넣고 저장을 눌러 줘!', 'warn'); return; }
       try { localStorage.setItem(LS.key, k); } catch (_) {}
+      discoveredModels = null;
       updateMode();
       setKeyMsg('✅ 저장했어요! 이제 진짜 선생님이랑 대화할 수 있어.', 'ok');
       history = [];
@@ -1346,6 +1399,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     });
     el.btnDelKey.addEventListener('click', () => {
       try { localStorage.removeItem(LS.key); } catch (_) {}
+      discoveredModels = null;
       history = [];
       updateMode();
       el.keyInput.value = '';
@@ -1401,8 +1455,9 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         throw new ApiError(res.status, msg, classify(res.status, msg));
       }
       const names = (data?.models || []).map(m => String(m.name || '').replace('models/', ''));
-      const usable = MODELS.filter(m => names.includes(m));
-      if (usable.length) setKeyMsg(`✅ 연결됐어요! 쓸 수 있는 모델: ${usable.join(', ')}`, 'ok');
+      const flash = names.filter(n => /flash/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(n));
+      if (flash.length) setKeyMsg(`✅ 연결됐어요! 쓸 수 있는 모델: ${flash.slice(0, 4).join(', ')}`, 'ok');
+      else if (names.length) setKeyMsg(`⚠️ 연결은 됐는데 쓸 수 있는 flash 모델이 안 보여요 (${names.slice(0, 3).join(', ')}). 키를 새로 만들어 볼까요?`, 'warn');
       else setKeyMsg('⚠️ 연결은 됐는데 쓸 수 있는 모델이 안 보여요. 키를 새로 만들어 볼까요?', 'warn');
     } catch (e) {
       if (e.kind === 'key') setKeyMsg('❌ 키가 맞지 않는 것 같아. 복사가 잘 됐는지 확인해 줄래?', 'err');
@@ -1422,6 +1477,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     setPenWidth();
     selectColor(theme().colors[penColor] ? penColor : 'yellow');
     bindPen();
+    bindTouchGuards();
     bindEvents();
     updateMode();
     updateHint();
