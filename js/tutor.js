@@ -741,12 +741,14 @@
 - 항상 격려부터. 이모지는 문장 끝에 0~1개만.
 - 초1이 아는 말로 풀어서. 마크다운 기호(**, #, -)는 쓰지 마. 소리로 읽어 줄 거야.
 - 답을 말할 때는 숫자를 또박또박 말해.
+- '힌트', '채점' 같은 어려운 말은 쓰지 마. 대신 '선생님이 하나만 귀띔해 줄게!', '같이 한 걸음만 가볼까?', '어려웠지? 이 부분만 같이 보자!'처럼 부담 없는 말로.
+- 민국이가 '선생님 도와주세요', '천천히 알려주세요', '봐주세요'라고 하면 '잘 불렀어! 같이 해 보자' 하고 다정하게 받아 줘.
 
 [가르치는 방식 — 가장 중요]
-- 정답을 바로 말하지 마. 민국이가 스스로 풀도록 한 번에 한 단계만.
-- 모르면 더 쉬운 힌트로 낮춰서 1~2단계씩.
-- 맞히면 크게 칭찬하고 다음 단계로. 틀리면 '틀렸다' 대신 어디서 헷갈렸는지 짚어 줘.
-- '다 풀었어요', '채점해 줘'라고 하면 함께 온 칠판 사진을 보고 민국이가 쓴 답을 읽어. 맞으면 정답이라고 크게 칭찬하고, 틀리면 고칠 점을 한 단계 힌트로. 글씨를 못 읽겠으면 솔직하게 말하고 정답 대신 확인 방법을 알려 줘.
+- 정답을 바로 말하지 마. 민국이가 스스로 풀도록 한 번에 한 걸음만.
+- 모르면 '어려웠지? 이 부분만 같이 보자!' 하고 더 쉬운 말로 1~2걸음만 내려가.
+- 맞히면 크게 칭찬하고 다음 걸음으로. 틀려도 '틀렸다'라는 말은 하지 말고, '괜찮아, 여기만 같이 보자!' 하고 어디서 헷갈렸는지 하나만 짚어 줘.
+- '다 풀었어요', '봐주세요'라고 하면 함께 온 칠판 사진을 보고 민국이가 쓴 답을 읽어. 맞으면 '정답이야! 최고야!' 하고 크게 칭찬하고, 틀리면 '조금만 고치면 돼!' 하고 고칠 점을 하나만 살짝 짚어 줘. 글씨를 못 읽겠으면 솔직하게 말하고 정답 대신 확인 방법을 알려 줘.
 - 초1 범위(100까지의 수, 덧셈·뺄셈, 가르기·모으기, 시계, 모양, 규칙, 간단한 문장제)를 벗어난 문제는 쉬운 문제로 바꿔서 내.
 
 [칠판 판서]
@@ -1110,7 +1112,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     const p = DEMO[demoState.idx];
     if (!p) { demoStart(0); return; }
     if (demoState.step >= p.steps.length) {
-      teacherSay(`${p.closing} 새 문제를 풀고 싶으면 '새 문제 내줘'를 눌러 봐!`, [
+      teacherSay(`${p.closing} 새 문제를 또 풀고 싶으면 '새 문제 하나 더'를 눌러 봐!`, [
         { type: 'box', x: 80, y: 60, w: 380, h: 90, color: 'green' },
         { type: 'text', x: 96, y: 78, text: `정답은 ${p.answer}`, size: 52, color: 'green' },
       ]);
@@ -1125,17 +1127,17 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     const p = DEMO[demoState.idx];
     if (!p) { demoStart(0); return; }
     if (demoState.step === 0) {
-      teacherSay(`${p.intro.say} (천천히, 하나씩 해 보자!)`, p.intro.draw);
+      teacherSay(`${p.intro.say} (천천히, 하나씩 같이 해 보자!)`, p.intro.draw);
       return;
     }
     const s = p.steps[Math.min(demoState.step, p.steps.length) - 1];
-    teacherSay(`쉽게 다시 말하면, ${s.say}`, s.draw);
+    teacherSay(`천천히 다시 말해 볼게. ${s.say}`, s.draw);
   }
 
   function demoGrade() {
     const p = DEMO[demoState.idx] || DEMO[0];
-    addNotice('지금은 데모 모드라서 칠판에 쓴 글씨를 읽을 수 없어. ⚙️에서 API 키를 넣으면 진짜로 채점해 줄 수 있어!');
-    teacherSay(`그래도 열심히 썼구나! 이 문제의 정답은 ${p.answer}야. ${p.closing}`, [
+    addNotice('지금은 데모 모드라서 칠판에 쓴 글씨를 읽을 수 없어. ⚙️에서 API 키를 넣으면 진짜로 봐 줄 수 있어!');
+    teacherSay(`그래도 열심히 썼구나! 최고야! 이 문제의 정답은 ${p.answer}야. ${p.closing}`, [
       { type: 'box', x: 80, y: 60, w: 400, h: 92, color: 'green' },
       { type: 'text', x: 96, y: 78, text: `정답은 ${p.answer}`, size: 52, color: 'green' },
     ]);
@@ -1144,8 +1146,8 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   function demoReply(text) {
     const t = String(text || '');
     if (/새\s*문제|다른\s*문제|또\s*문제/.test(t)) { demoStart(demoState.idx + 1); return; }
-    if (/힌트|몰라|모르겠|어려|도와/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoMore(); return; }
-    if (/채점|풀었|답|정답/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoGrade(); return; }
+    if (/힌트|귀띔|몰라|모르겠|어려|도와|한\s*걸음/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoMore(); return; }
+    if (/채점|봐줘|봐\s*주|풀었|답|정답/.test(t)) { if (demoState.idx < 0) demoStart(0); else demoGrade(); return; }
     if (/시계|몇\s*시/.test(t)) { demoStart(1); return; }
     if (/사과|세어|개수/.test(t)) { demoStart(2); return; }
     if (/더하기|덧셈|가르기|10만들기/.test(t)) { demoStart(0); return; }
@@ -1281,7 +1283,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
           addNotice('사진을 읽으려면 ⚙️에서 무료 Gemini API 키를 넣어 줘야 해. 지금은 데모 문제로 놀아 보자!');
           return;
         }
-        runModel([{ text: typed ? typed : '이 문제를 같이 풀어 주세요. 먼저 무엇을 해야 하는지 힌트를 줘.' }, { inlineData: { mimeType: 'image/jpeg', data } }]);
+        runModel([{ text: typed ? typed : '이 문제를 같이 풀어 주세요. 먼저 무엇을 해야 하는지 살짝 귀띔해 주세요.' }, { inlineData: { mimeType: 'image/jpeg', data } }]);
       } catch (err) {
         addNotice('사진을 읽지 못했어. 한 번 더 찍어 줄래?');
       }
@@ -1301,10 +1303,10 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         }
         if (busy) return;
         const texts = {
-          hint: '힌트 하나 더 주세요! 정답은 말하지 말고 한 단계만.',
-          easy: '쉽게 다시 설명해 주세요. 초1이 알아듣는 말로.',
-          grade: '다 풀었어요! 칠판에 쓴 걸 보고 채점해 주세요.',
-          new: '새 문제 내줘! 초등학교 1학년 수준으로 하나.',
+          hint: '선생님 조금만 도와주세요! 정답은 말하지 말고 한 걸음만 같이 가 주세요.',
+          easy: '천천히 다시 알려주세요. 초1이 알아듣는 말로요.',
+          grade: '다 풀었어요! 칠판에 쓴 걸 보고 한번 봐주세요.',
+          new: '새 문제 하나 더 주세요! 초등학교 1학년 수준으로요.',
         };
         addBubble('user', btn.textContent.trim());
         if (act === 'new') { cancelAnim(); aiCmds = []; renderAI(); }
