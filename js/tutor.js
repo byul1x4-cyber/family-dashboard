@@ -16,6 +16,8 @@
     tts: 'tutor.tts',
     color: 'tutor.penColor',
     width: 'tutor.penWidth',
+    // 직전에 답을 잘 준 모델 — 다음 번엔 이 모델부터 불러 503 헛발질을 줄입니다.
+    lastGood: 'tutor.lastGoodModel',
   };
   /* 모델 이름은 구글이 자주 바꿉니다(gemini-2.0-flash → 2.5 → 3.8 …).
      ① 항상 최신 flash 를 가리키는 별칭(v1beta 전용)부터
@@ -682,7 +684,7 @@
       r.title = '다시 읽어 주기';
       r.setAttribute('aria-label', '다시 읽어 주기');
       r.textContent = '🔊';
-      r.addEventListener('click', () => speak(text));
+      r.addEventListener('click', () => { unlockSpeech(); speak(text); });
       b.appendChild(r);
     }
     wrap.appendChild(b);
@@ -737,6 +739,33 @@
     pickVoice();
     speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
   }
+
+  /* iOS 사파리는 '사용자가 누른 그 순간'에만 말하기를 허락합니다.
+     await(fetch) 가 끝난 뒤 콜백에서 speak() 를 부르면 user gesture 가 만료돼
+     소리가 하나도 나지 않습니다. 그래서 클릭 핸들러 '맨 앞'에서 이 함수를
+     동기로 한 번 불러 권한을 미리 풀어 둡니다(아주 짧고 조용한 소리).
+     audibleText 를 주면 그 말을 실제 소리로 들려줍니다(🔊 켤 때 확인음). */
+  function unlockSpeech(audibleText) {
+    if (!ttsOn || !('speechSynthesis' in window)) return;
+    try {
+      // iOS 는 paused 로 남아 있으면 resume 없이는 아무 소리도 내지 않습니다.
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      if (!koVoice) pickVoice();
+      const say = typeof audibleText === 'string' ? audibleText : '';
+      const u = new SpeechSynthesisUtterance(say || ' ');
+      u.lang = 'ko-KR';
+      if (say) {
+        u.volume = 1;
+        u.rate = 0.95;
+        u.pitch = 1.06;
+        if (koVoice && /^ko/i.test(koVoice.lang)) u.voice = koVoice;
+      } else {
+        u.volume = 0;
+        u.rate = 10;
+      }
+      speechSynthesis.speak(u);
+    } catch (_) { /* noop */ }
+  }
   function stripForSpeech(t) {
     return String(t || '')
       .replace(/```[\s\S]*?```/g, ' ')
@@ -750,14 +779,32 @@
     const clean = stripForSpeech(text);
     if (!clean) return;
     try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(clean);
-      u.lang = 'ko-KR';
-      if (koVoice) u.voice = koVoice;
-      u.rate = 0.95;
-      u.pitch = 1.06;
-      speechSynthesis.speak(u);
+      // iOS: paused 상태로 굳어 있으면 resume 을 불러 줘야 소리가 납니다.
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      // iOS 는 목소리 목록이 늦게 차서 처음엔 비어 있을 수 있어 한 번 더 찾아봅니다.
+      if (!koVoice) pickVoice();
     } catch (_) { /* noop */ }
+    const say = () => {
+      try {
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = 'ko-KR';
+        // 잘못된 voice 객체를 넣으면 무음이 되는 iOS 기기가 있어,
+        // 한국어 목소리를 확실히 찾았을 때만 지정하고 아니면 lang 만으로 재생합니다.
+        if (koVoice && /^ko/i.test(koVoice.lang)) u.voice = koVoice;
+        u.rate = 0.95;
+        u.pitch = 1.06;
+        speechSynthesis.speak(u);
+      } catch (_) { /* noop */ }
+    };
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) {
+        speechSynthesis.cancel();
+        // iOS 는 cancel 직후 같은 순간의 speak 를 삼키는 경우가 있어 살짝 띄웁니다.
+        setTimeout(say, 60);
+      } else {
+        say();
+      }
+    } catch (_) { say(); }
   }
   function stopSpeech() {
     if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (_) {} }
@@ -991,55 +1038,93 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     return out;
   }
 
+  /* 직전에 답을 준 모델을 기억해 둡니다. 다음 질문엔 그 모델부터 불러
+     503(서버 혼잡)을 맞고 헛바퀴 도는 시간을 줄입니다. */
+  function getLastGood() {
+    let saved = '';
+    try { saved = (localStorage.getItem(LS.lastGood) || '').trim(); } catch (_) { return ''; }
+    if (!/^gemini[-a-z0-9.]*$/i.test(saved)) return '';
+    if (/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(saved)) return '';
+    return saved;
+  }
+  function setLastGood(model) {
+    if (!model) return;
+    try { localStorage.setItem(LS.lastGood, String(model)); } catch (_) { /* noop */ }
+  }
+  /* 후보 순서: [직전 성공 모델] → 기본 목록 → (404일 때 API가 알려 준 모델) */
+  function modelOrder() {
+    const saved = getLastGood();
+    const out = [];
+    if (saved) out.push(saved);
+    for (const m of MODELS) if (!out.includes(m)) out.push(m);
+    return out;
+  }
+
   async function callGemini(userParts) {
     const key = getKey();
     if (!key) throw new ApiError(401, 'no key', 'key');
     if (navigator.onLine === false) throw new ApiError(0, 'offline', 'network');
     const contents = buildContents(userParts);
+    const order = modelOrder();
 
-    const queue = MODELS.map(m => ({ model: m, thinking: null }));
-    const tried = new Set();
-    let asked = false;      // 모델 목록을 API에 물어봤는지
     let last = null;
+    let asked = false;      // 모델 목록을 API에 물어봤는지
 
-    while (queue.length) {
-      const a = queue.shift();
-      const sig = a.model + '#' + a.thinking;
-      if (tried.has(sig)) continue;
-      tried.add(sig);
+    // 후보를 한 바퀴 도는 한 판. 같은 모델을 2번 찌르지 않습니다.
+    async function pass(queue) {
+      const tried = new Set();
+      while (queue.length) {
+        const a = queue.shift();
+        const sig = a.model + '#' + a.thinking;
+        if (tried.has(sig)) continue;
+        tried.add(sig);
 
-      // 503·429(잠깐 몰렸을 때)에는 0.8~1.2초 쉬었다가 같은 모델을 한 번 더,
-      // 그래도 안 되면 다음 후보(뒤쪽 lite 모델 포함)로 넘어갑니다.
-      let e = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
+        let e = null;
         try {
-          return await requestOnce(a.model, contents, a.thinking);
+          const r = await requestOnce(a.model, contents, a.thinking);
+          setLastGood(a.model);          // 성공한 모델을 기억 → 다음엔 맨 앞에서 시작
+          return r;
         } catch (err) {
           e = err;
-          if (err.kind === 'key' || err.kind === 'blocked' || err.kind === 'network') throw err;
-          if (RETRYABLE.has(err.kind) && attempt === 0) {
-            await sleep(800 + Math.floor(Math.random() * 400));  // 800~1200ms
-            continue;
-          }
-          break;
         }
-      }
 
-      last = e;
-      // 답이 비었으면(생각에 토큰을 다 쓴 경우 등) 같은 모델을 '생각 끄고' 한 번 더
-      if (e.kind === 'empty' && a.thinking === null) {
-        queue.unshift({ model: a.model, thinking: 0 });
-        continue;
+        // 키·차단·오프라인은 다른 모델을 찔러도 소용없으니 바로 멈춥니다.
+        if (e.kind === 'key' || e.kind === 'blocked' || e.kind === 'network') throw e;
+        last = e;
+
+        // 답이 비었으면(생각에 토큰을 다 쓴 경우 등) 같은 모델을 '생각 끄고' 한 번 더
+        if (e.kind === 'empty' && a.thinking === null) {
+          queue.unshift({ model: a.model, thinking: 0 });
+          continue;
+        }
+        // 모델 이름이 사라졌으면(404) 이 키에 열려 있는 모델을 물어봐서 이어서 시도
+        if (!asked && (e.status === 404 || e.kind === 'model')) {
+          asked = true;
+          const found = await discoverModels();
+          found.forEach(m => { if (!order.includes(m) && !tried.has(m + '#null')) queue.push({ model: m, thinking: null }); });
+        }
+        // 503·429 는 같은 모델을 다시 찌르지 않고 400ms 만 쉬고 곧바로 다음 후보로.
+        if (RETRYABLE.has(e.kind)) await sleep(400);
+        // 그 밖(400·500·빈 답)은 곧바로 다음 후보 모델로 넘어갑니다.
       }
-      // 모델 이름이 사라졌으면(404) 이 키에 열려 있는 모델을 물어봐서 이어서 시도
-      if (!asked && (e.status === 404 || e.kind === 'model')) {
-        asked = true;
-        const found = await discoverModels();
-        found.forEach(m => { if (!MODELS.includes(m)) queue.push({ model: m, thinking: null }); });
+      return null;
+    }
+
+    const got = await pass(order.map(m => ({ model: m, thinking: null })));
+    if (got) return got;
+
+    // 후보를 모두 한 바퀴 돌고도 서버가 붐볐다면, 맨 앞(직전 성공 모델)만 마지막으로 1회.
+    if (last && RETRYABLE.has(last.kind)) {
+      await sleep(400);
+      const model = order[0];
+      try {
+        const r = await requestOnce(model, contents, null);
+        setLastGood(model);
+        return r;
+      } catch (err) {
+        if (err.kind === 'key' || err.kind === 'blocked' || err.kind === 'network') throw err;
+        last = err;
       }
-      // 붐비는 모델(503·429)이면 다음 모델로 넘어가기 전에 짬 쉬어 갑니다.
-      if (RETRYABLE.has(e.kind)) await sleep(300);
-      // 그 밖(400·500·빈 답)은 다음 후보 모델로 넘어갑니다.
     }
     throw last || new ApiError(0, 'unknown', 'api');
   }
@@ -1355,7 +1440,13 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       applyTheme(themeName === 'chalk' ? 'white' : 'chalk', { animate: true });
     });
     // 소리
-    el.btnTTS.addEventListener('click', () => setTTS(!ttsOn));
+    el.btnTTS.addEventListener('click', () => {
+      const next = !ttsOn;
+      setTTS(next);
+      // iOS: 방금 누른 이 순간에 말해야 소리가 납니다.
+      // 켤 때는 '소리 켜졌어요!' 확인음까지 들려줘 바로 알 수 있게 합니다.
+      if (next) unlockSpeech('소리 켜졌어요!');
+    });
     // 펜
     $$('.swatch').forEach(b => b.addEventListener('click', () => selectColor(b.dataset.color)));
     el.btnWidth.addEventListener('click', () => { widthIdx = (widthIdx + 1) % PEN_WIDTHS.length; setPenWidth(); });
@@ -1393,6 +1484,9 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     // 보내기
     el.composer.addEventListener('submit', (e) => {
       e.preventDefault();
+      // iOS 사파리: 이 클릭(제스처) 순간에 말하기 권한을 먼저 풀지 않으면
+      // 응답이 온 뒤의 speak() 가 전부 무음이 됩니다. 반드시 맨 앞에서 부릅니다.
+      unlockSpeech();
       const v = el.input.value.trim();
       if (!v) return;
       el.input.value = '';
@@ -1402,6 +1496,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     el.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
+        unlockSpeech();
         el.composer.requestSubmit ? el.composer.requestSubmit() : el.send.click();
       }
     });
@@ -1411,11 +1506,12 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     });
 
     // 음성
-    el.mic.addEventListener('click', startListen);
+    el.mic.addEventListener('click', () => { unlockSpeech(); startListen(); });
 
     // 사진
-    el.btnPhoto.addEventListener('click', () => el.photoInput.click());
+    el.btnPhoto.addEventListener('click', () => { unlockSpeech(); el.photoInput.click(); });
     el.photoInput.addEventListener('change', async (e) => {
+      unlockSpeech();
       const f = e.target.files && e.target.files[0];
       el.photoInput.value = '';
       if (!f) return;
@@ -1440,6 +1536,8 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     $$('#quick button').forEach(btn => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.act;
+        // iOS 사파리: 빠른 버튼도 같은 제스처 안에서 먼저 말하기를 풀어 둡니다.
+        unlockSpeech();
         if (!getKey()) {
           addBubble('user', btn.textContent.trim());
           if (act === 'hint') { demoState.idx < 0 ? demoStart(0) : demoMore(); }
@@ -1465,7 +1563,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
 
     // 데모 문제 칩
     $$('#demoBanner .chips button').forEach(b => {
-      b.addEventListener('click', () => demoStart(Number(b.dataset.demo)));
+      b.addEventListener('click', () => { unlockSpeech(); demoStart(Number(b.dataset.demo)); });
     });
 
     // 설정 모달
@@ -1503,6 +1601,15 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
 
     // 화면 회전/크기 변화 → 다시 그리기는 필요 없지만 힌트를 갱신
     window.addEventListener('resize', () => updateHint());
+
+    // iOS 사파리: 첫 터치 한 번으로 말하기 권한을 미리 풀어 둡니다.
+    document.addEventListener('pointerdown', () => unlockSpeech(), { once: true, passive: true });
+    // 화면을 꺼다 다시 켰을 때 멈춰 버린 소리를 다시 틉니다.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && 'speechSynthesis' in window) {
+        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch (_) { /* noop */ }
+      }
+    });
   }
 
   function fileToJpeg(file, max) {
