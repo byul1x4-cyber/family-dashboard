@@ -19,19 +19,24 @@
     // 직전에 답을 잘 준 모델 — 다음 번엔 이 모델부터 불러 503 헛발질을 줄입니다.
     lastGood: 'tutor.lastGoodModel',
   };
-  /* 모델 이름은 구글이 자주 바꿉니다(gemini-2.0-flash → 2.5 → 3.8 …).
-     ① 항상 최신 flash 를 가리키는 별칭(v1beta 전용)부터
-     ② 지금의 안정 버전 ③ 그래도 모델을 못 찾으면(404) 이 키에 열려 있는 모델을
-     API에 직접 물어봐서 고릅니다. */
-  const MODELS = [
-    'gemini-flash-latest',
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-    // 503(서버 혼잡) 대비 — 상대적으로 덜 붐비는 lite 계열을 뒤쪽에 두었습니다.
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash-lite',
-    'gemini-flash-lite-latest',
+  /* 모델 이름은 구글이 자주 바꿉니다(gemini-2.0-flash → 2.5 …).
+     [중요] 여기에는 '사진(이미지)을 받아 주는 것이 확인된' 모델만 둡니다.
+     사진을 못 받는 모델에 칠판 사진(inlineData)을 실으면
+     400 "Image input modality is not enabled for this model" 이 납니다.
+     (존재하지 않는 이름 — 예: gemini-3.8-flash — 도 404 만 늘려서 뺐습니다.)
+     그래도 모델을 못 찾으면(404) 이 키에 열려 있는 모델을 API에 직접 물어봅니다. */
+  const BASE_MODELS = [
+    'gemini-2.5-flash',        // 사진·긴 글 모두 안정적
+    'gemini-flash-latest',     // 항상 최신 flash 를 가리키는 별칭
+    'gemini-2.5-flash-lite',   // 503(서버 혼잡) 대비 — 덜 붐비는 lite 계열
+    'gemini-2.0-flash',
   ];
+  /* 사진(inlineData)을 실어 보낼 때 먼저 찔러 볼 순서 — '사진을 보는' 모델부터. */
+  const IMAGE_FIRST = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+  /* 튜터에게 보내면 안 되는 모델 이름 조각 — 글자 전용·그림 생성·음성·임베딩·
+     로보틱스 계열입니다. ListModels 목록에 섞여 들어와도 여기서 걸러 냅니다.
+     (앞뒤 구분자까지 함께 봐서 'context' 같은 낱말 속 'text' 는 건드리지 않습니다.) */
+  const NOT_FOR_TUTOR = /(^|[-_\/])(gemma|learnlm|text|embedding|tts|audio|live|imagen|image|veo|robotics|computer-use|deep-research)([-_\/]|$)/i;
   const API = 'https://generativelanguage.googleapis.com/v1beta';
   // 잠깐 쉬었다 다시 해 볼 수 있는 오류(서버 혼잡·요청 몰림)
   const RETRYABLE = new Set(['server', 'rate']);
@@ -888,7 +893,7 @@
      speechSynthesis.speak() 를 부릅니다. cancel 은 '이미 읽는 중일 때만' 합니다. */
   let ttsWarned = false;
   function speak(text, opts = {}) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
     if (!ttsOn && !opts.force) return;
     const clean = stripForSpeech(text);
     if (!clean) return;
@@ -1043,8 +1048,17 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     }
   }
 
+  /* 이번 세션에서 '사진을 못 받는다'고 확인된 모델 — 사진 질문에서 다시 찌르지 않습니다. */
+  const noImage = new Set();
+  /* 사진을 못 받는 모델이 돌려주는 400 메시지 */
+  function isImageModalityError(msg) {
+    return /image input modality|image input is not (enabled|supported)|does not support image/i.test(String(msg || ''));
+  }
+
   function classify(status, msg) {
     const m = String(msg || '');
+    // '사진을 못 받는 모델'은 다른 모델로 바꾸면 해결되므로 곧바로 'model'(다음 모델)로.
+    if (isImageModalityError(m)) return 'model';
     // 키 문제는 '키가 틀렸다'는 안내로 바로 처리합니다 (400 이어도 마찬가지).
     if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID|api key expired|permission denied|PERMISSION_DENIED/i.test(m)) return 'key';
     // 429(요청 몰림·사용량)와 503(서버 혼잡)은 '잠깐 기다렸다 다시'로 처리합니다.
@@ -1165,9 +1179,11 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       const names = (data?.models || [])
         .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => String(m.name || '').replace(/^models\//, ''))
-        // 503 을 피하려면 쓸 수 있는 모델을 넓게 갖고 있어야 합니다.
-        // flash·flash-lite·pro·preview 까지 다 넣고, 그림·음성·임베딩 같은 모델만 뻍니다.
-        .filter(n => /^gemini/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo|robotics|computer-use|deep-research|learnlm)/i.test(n));
+        // 503 을 피하려면 쓸 수 있는 모델을 넓게 갖고 있어야 합니다(flash·pro·preview).
+        // 다만 목록에 섞여 오는 글자 전용·그림·음성·임베딩 모델은 반드시 뻬야 합니다 —
+        // 그 모델에 칠판 사진을 실으면 400(Image input modality …)이 납니다.
+        // 그래서 ① 'gemini-' 로 시작하는 모델만 ② 튜터용이 아닌 이름 조각은 모두 제외.
+        .filter(n => /^gemini-/i.test(n) && !NOT_FOR_TUTOR.test(n));
       const rank = (n) => {
         const v = n.match(/gemini-(\d+)(?:[.-](\d+))?/);
         const ver = v ? Number(v[1]) + (v[2] ? Number(v[2]) / 10 : 0) : 0;
@@ -1190,20 +1206,32 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   function getLastGood() {
     let saved = '';
     try { saved = (localStorage.getItem(LS.lastGood) || '').trim(); } catch (_) { return ''; }
-    if (!/^gemini[-a-z0-9.]*$/i.test(saved)) return '';
-    if (/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(saved)) return '';
+    // 저장된 이름이 이상하거나(글자 전용·그림·음성 모델), 이번 세션에서 사진을
+    // 못 받는다고 확인된 모델이면 쓰지 않습니다(오염된 lastGoodModel 방지).
+    if (!/^gemini-/i.test(saved)) return '';
+    if (NOT_FOR_TUTOR.test(saved)) return '';
+    if (noImage.has(saved)) return '';
     return saved;
   }
   function setLastGood(model) {
     if (!model) return;
     try { localStorage.setItem(LS.lastGood, String(model)); } catch (_) { /* noop */ }
   }
-  /* 후보 순서: [직전 성공 모델] → 기본 목록 → (404일 때 API가 알려 준 모델) */
-  function modelOrder() {
+  /* 후보 순서
+     - 글 질문: [직전 성공 모델] → 기본 목록 → (404일 때 API가 알려 준 모델)
+     - 사진 질문: [사진을 보는 모델(2.5-flash → flash-latest → 2.0-flash)] → 직전 성공
+                 → 나머지 기본 목록. 사진을 못 받는다고 확인된 모델은 아예 뺍니다. */
+  function modelOrder(hasImage) {
     const saved = getLastGood();
     const out = [];
-    if (saved) out.push(saved);
-    for (const m of MODELS) if (!out.includes(m)) out.push(m);
+    const add = (m) => { if (m && !noImage.has(m) && !out.includes(m)) out.push(m); };
+    if (hasImage) {
+      IMAGE_FIRST.forEach(add);
+      add(saved);
+    } else {
+      add(saved);
+    }
+    BASE_MODELS.forEach(add);
     return out;
   }
 
@@ -1211,8 +1239,10 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     const key = getKey();
     if (!key) throw new ApiError(401, 'no key', 'key');
     if (navigator.onLine === false) throw new ApiError(0, 'offline', 'network');
+    // 칠판 사진(inlineData)이 실렸는지 — 있으면 '사진을 보는 모델'부터 부릅니다.
+    const hasImage = (userParts || []).some(p => p && p.inlineData);
     const contents = buildContents(userParts);
-    const order = modelOrder();
+    const order = modelOrder(hasImage);
 
     let last = null;
     let asked = false;      // 모델 목록을 API에 물어봤는지
@@ -1235,6 +1265,16 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
           e = err;
         }
 
+        // [핵심] '사진을 못 받는 모델'이면: 그 모델을 사진 불가로 기억하고
+        //   직전 성공 모델 기록(lastGoodModel)도 지운 뒤 곧바로 다음 모델로 넘어갑니다.
+        //   (여기서 멈추면 화면에 '오류 400: Image input modality …' 가 그대로 떠 버립니다.)
+        if (e && isImageModalityError(e.message)) {
+          noImage.add(a.model);
+          try { localStorage.removeItem(LS.lastGood); } catch (_) { /* noop */ }
+          last = e;
+          continue;
+        }
+
         // 키·차단·오프라인은 다른 모델을 찔러도 소용없으니 바로 멈춥니다.
         if (e.kind === 'key' || e.kind === 'blocked' || e.kind === 'network') throw e;
         last = e;
@@ -1248,7 +1288,10 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         if (!asked && (e.status === 404 || e.kind === 'model')) {
           asked = true;
           const found = await discoverModels();
-          found.forEach(m => { if (!order.includes(m) && !tried.has(m + '#null')) queue.push({ model: m, thinking: null }); });
+          found.forEach(m => {
+            if (hasImage && noImage.has(m)) return;   // 사진을 못 받는 모델은 사진 질문에서 제외
+            if (!order.includes(m) && !tried.has(m + '#null')) queue.push({ model: m, thinking: null });
+          });
         }
         // 503·429 는 같은 모델을 다시 찌르지 않고 400ms 만 쉬고 곧바로 다음 후보로.
         if (RETRYABLE.has(e.kind)) await sleep(400);
@@ -1600,11 +1643,22 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     });
     // 소리
     el.btnTTS.addEventListener('click', () => {
-      const next = !ttsOn;
-      setTTS(next);
-      // iOS: 방금 누른 이 순간에 말해야 소리가 납니다.
-      // 켤 때는 '소리 켜졌어요!' 확인음까지 들려줘 바로 알 수 있게 합니다.
-      if (next) unlockSpeech('소리 켜졌어요!');
+      // 소리를 못 내는 브라우저(iOS 일부 웹뷰·시크릿 모드)에서도 버튼과 화면은
+      // 그대로 쓸 수 있어야 합니다 — 어떤 오류도 여기서 화면을 깨지 않게 감쌉니다.
+      try {
+        const next = !ttsOn;
+        setTTS(next);
+        if (!next) return;
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+          addNotice('이 브라우저에서는 선생님 목소리가 안 나와요. 글자로 보면 돼!');
+          return;
+        }
+        // iOS: 방금 누른 이 순간에 말해야 소리가 납니다.
+        // 켤 때는 '소리 켜졌어요!' 확인음까지 들려줘 바로 알 수 있게 합니다.
+        unlockSpeech('소리 켜졌어요!');
+      } catch (err) {
+        console.warn('[tutor] 소리 버튼', err);
+      }
     });
     // 펜
     $$('.swatch').forEach(b => b.addEventListener('click', () => selectColor(b.dataset.color)));
@@ -1820,7 +1874,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
         throw new ApiError(res.status, msg, classify(res.status, msg));
       }
       const names = (data?.models || []).map(m => String(m.name || '').replace('models/', ''));
-      const flash = names.filter(n => /flash/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(n));
+      const flash = names.filter(n => /^gemini-/i.test(n) && !NOT_FOR_TUTOR.test(n) && /flash/i.test(n));
       if (flash.length) setKeyMsg(`✅ 연결됐어요! 쓸 수 있는 모델: ${flash.slice(0, 4).join(', ')}`, 'ok');
       else if (names.length) setKeyMsg(`⚠️ 연결은 됐는데 쓸 수 있는 flash 모델이 안 보여요 (${names.slice(0, 3).join(', ')}). 키를 새로 만들어 볼까요?`, 'warn');
       else setKeyMsg('⚠️ 연결은 됐는데 쓸 수 있는 모델이 안 보여요. 키를 새로 만들어 볼까요?', 'warn');

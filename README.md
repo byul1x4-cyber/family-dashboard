@@ -7,7 +7,7 @@
 - 앱 주소: **https://byul1x4-cyber.github.io/family-dashboard/**
 - ✏️ **민국이 칠판 수학 튜터 (tutor.html)** — 다모아와 **별개 페이지**입니다. `https://byul1x4-cyber.github.io/family-dashboard/tutor.html`
   - 아하보드 스타일: 선생님이 **칠판에 직접 판서**(글씨·동그라미·밑줄·네모·세로선·화살표·사과/블록 개수·시계·단계 번호)하며 1~2단계 힌트로 이끌고, 민국이는 **손가락·펜으로 칠판에 직접 쓰고**(4색·굵기·지우개·되돌리기) **문제 사진(카메라/보관함)·말로 질문**할 수 있습니다. 선생님 말은 **소리로 읽어 줍니다**(ON/OFF).
-  - **Gemini 무료 API 키**를 `⚙️ API 키` 칸에 한 번 넣으면 진짜 대화가 됩니다. 키는 **그 기기 브라우저(localStorage)에만** 저장되고 저장소·코드에는 들어가지 않습니다. `gemini-2.5-flash` → `gemini-2.0-flash` 순서로 시도합니다.
+  - **Gemini 무료 API 키**를 `⚙️ API 키` 칸에 한 번 넣으면 진짜 대화가 됩니다. 키는 **그 기기 브라우저(localStorage)에만** 저장되고 저장소·코드에는 들어가지 않습니다. `gemini-2.5-flash` → `gemini-flash-latest` → `gemini-2.5-flash-lite` → `gemini-2.0-flash` 순서로 시도하고, **사진(칠판·문제 사진)을 보낼 때는 사진을 보는 모델만** 골라 부릅니다(사진을 못 받는 모델은 자동으로 건너뛰고, 그런 모델이 `직전 성공 모델`로 기억돼 있으면 지웁니다). `ListModels`로 찾은 모델도 `gemini-` 로 시작하는 것만 쓰고 gemma·text·tts·audio·imagen·embedding 은 뺍니다.
   - 키가 없어도 **데모 모드**로 초1 예시 3문제(덧셈 가르기·시계 보기·문장제)를 바로 체험할 수 있습니다.
   - 파일: `tutor.html` · `css/tutor.css` · `js/tutor.js` (다모아 `index.html`·Firestore와 무관)
 - 🎄 **크리스마스 시즌 테마 (v=106)** — 12월 동안 **밤 전나무 숲 배경 · 멀티컬러 전구 가랜드 · `메리 크리스마스 D-24` 리본 · 눈 내림 · 산타 모자 · 눈 덮인 포켓몬 마을**로 꾸미고, 포켓몬 말풍선에 **12월에만** 크리스마스 대사가 섞입니다. 장식은 `css/christmas2.css`·`js/christmas2.js` 두 파일이 전부이고 `index.html`의 링크 2줄로만 켜지므로, 그 2줄만 지우면 원래 화면으로 바로 돌아갑니다(저장 데이터·모드·별 계산·말풍선 타이머는 손대지 않음 · `prefers-reduced-motion` 이면 눈·반짝임 정지).
