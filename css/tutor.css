@@ -374,6 +374,26 @@ body[data-theme="white"] .board-hint{color:rgba(80,95,85,.5)}
   .bubble{font-size:15px}
 }
 
+/* 사람 목소리가 안 될 때 왜 그런지 — 한 번만, 5초 뒤 사라짐 */
+.tts-hint{
+  position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%);max-width:min(92vw,430px);
+  padding:8px 14px;border-radius:999px;
+  background:rgba(18,30,26,.92);color:#f1f7f3;
+  font-size:12.5px;line-height:1.35;text-align:center;
+  border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 20px rgba(0,0,0,.28);
+  z-index:60;pointer-events:none;
+  transition:opacity .5s ease, transform .5s ease;
+  animation:ttsHintIn .35s ease both;
+}
+.tts-hint.out{opacity:0;transform:translate(-50%,6px)}
+@keyframes ttsHintIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* 폰: 입력창을 가리지 않게 조금 위로 */
+@media (max-width:600px){
+  .tts-hint{bottom:calc(90px + env(safe-area-inset-bottom,0px));max-width:88vw;font-size:12px}
+}
+
 /* 폰 가로(낮은 화면) */
 @media (orientation:landscape) and (max-height:560px){
   .topbar{padding:4px 10px 2px}
