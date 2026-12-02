@@ -52,6 +52,21 @@ input,textarea,[contenteditable="true"]{
   -webkit-touch-callout:default;
   user-select:text;
 }
+
+/* iOS 사파리 화면 자동 확대(줌) 방지
+   ① 입력창·글상자 글자는 16px 이상 — 16px 미만이면 포커스할 때 사파리가 화면을 확대합니다.
+   ② 두 번 톡톡(더블탭) 확대와 두 손가락 벌리기(핀치) 확대 금지
+   ③ 화면 돌릴 때 글자 크기 자동 조정 금지 */
+html{
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+  touch-action:manipulation;
+}
+html,body{touch-action:manipulation}
+input,textarea,select{font-size:16px}
+button,.chip,.tbtn,.cbtn,.swatch,.quick button,.demo-banner .chips button,.btn,.xbtn,.eye,.replay,a,summary{
+  touch-action:manipulation;
+}
 body{
   font-family:"Jua","Gaegu",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   color:var(--ink);
@@ -282,7 +297,7 @@ body[data-theme="white"] .board-hint{color:rgba(80,95,85,.5)}
 #input{
   flex:1 1 auto;min-width:0;min-height:40px;max-height:104px;
   border:1.5px solid var(--line-strong);border-radius:13px;
-  padding:10px 11px;font-family:inherit;font-size:15px;line-height:1.35;
+  padding:10px 11px;font-family:inherit;font-size:16px;line-height:1.35;
   background:#fff;resize:none;overflow-y:auto;
 }
 #input::placeholder{color:#c3b5a4}
@@ -320,7 +335,7 @@ body[data-theme="white"] .board-hint{color:rgba(80,95,85,.5)}
 .keyrow{display:flex;gap:6px}
 #keyInput{
   flex:1;min-width:0;height:42px;border:1.5px solid var(--line-strong);border-radius:12px;
-  padding:0 12px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  padding:0 12px;font-size:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   background:#fff;
 }
 .eye{
@@ -381,7 +396,7 @@ body[data-theme="white"] .board-hint{color:rgba(80,95,85,.5)}
   .composer{padding:5px 6px}
   #btnSend{height:35px;padding:0 10px}
   .composer .cbtn{width:34px;height:34px;font-size:15px}
-  #input{min-height:35px;font-size:14px;padding:7px 9px}
+  #input{min-height:35px;font-size:16px;padding:7px 9px}
   .bubble{font-size:13px}
 }
 

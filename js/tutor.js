@@ -21,8 +21,34 @@
      ① 항상 최신 flash 를 가리키는 별칭(v1beta 전용)부터
      ② 지금의 안정 버전 ③ 그래도 모델을 못 찾으면(404) 이 키에 열려 있는 모델을
      API에 직접 물어봐서 고릅니다. */
-  const MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+  const MODELS = [
+    'gemini-flash-latest',
+    'gemini-3.8-flash',
+    'gemini-2.5-flash',
+    // 503(서버 혼잡) 대비 — 상대적으로 덜 붐비는 lite 계열을 뒤쪽에 두었습니다.
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash-lite',
+    'gemini-flash-lite-latest',
+  ];
   const API = 'https://generativelanguage.googleapis.com/v1beta';
+  // 잠깐 쉬었다 다시 해 볼 수 있는 오류(서버 혼잡·요청 몰림)
+  const RETRYABLE = new Set(['server', 'rate']);
+
+  /* 모든 fetch 는 12초 안에 응답이 없으면 스스로 끊습니다.
+     모델이 응답 없이 늘어지면 '…' 말풍선에서 영영 멈춰 보이기 때문입니다. */
+  const FETCH_TIMEOUT_MS = 12000;
+  async function fetchT(url, opts = {}, ms = FETCH_TIMEOUT_MS) {
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      return await fetch(url, ctrl ? { ...opts, signal: ctrl.signal } : opts);
+    } catch (err) {
+      if (err && (err.name === 'AbortError' || err.code === 20)) throw new ApiError(0, 'timeout', 'timeout');
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -565,6 +591,40 @@
     el.board.addEventListener('touchmove', guard, { passive: false });
   }
 
+  /* iOS 사파리: 화면이 저절로 확대되는 것을 막습니다.
+     ① 두 손가락으로 벌리는 핀치 확대(제스처 이벤트)
+     ② 두 손가락이 닿은 채로 움직이는 동작
+     ③ 같은 자리를 두 번 톡톡 치는 더블탭 확대
+     손글씨는 한 손가락만 쓰므로 그리기에는 영향이 없습니다. */
+  function bindZoomGuards() {
+    const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => {
+      document.addEventListener(t, stop, { passive: false });
+    });
+
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 1) stop(e);
+    }, { passive: false });
+
+    let last = { t: 0, x: 0, y: 0 };
+    document.addEventListener('touchend', (e) => {
+      if (e.touches && e.touches.length) return;          // 아직 손가락이 닿아 있음
+      const p = e.changedTouches && e.changedTouches[0];
+      if (!p) return;
+      const now = Date.now();
+      const near = Math.abs(p.clientX - last.x) < 30 && Math.abs(p.clientY - last.y) < 30;
+      if (now - last.t < 320 && near) {
+        stop(e);                                           // 두 번째 톡 → 확대 대신 취소
+        last.t = 0;
+      } else {
+        last = { t: now, x: p.clientX, y: p.clientY };
+      }
+    }, { passive: false });
+
+    document.addEventListener('dblclick', stop, { passive: false });
+  }
+
   function boardHasContent() {
     return aiCmds.length > 0 || strokes.length > 0;
   }
@@ -807,7 +867,9 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     const m = String(msg || '');
     // 키 문제는 '키가 틀렸다'는 안내로 바로 처리합니다 (400 이어도 마찬가지).
     if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID|api key expired|permission denied|PERMISSION_DENIED/i.test(m)) return 'key';
-    if (status === 429 || /quota|RESOURCE_EXHAUSTED|rate limit/i.test(m)) return 'quota';
+    // 429(요청 몰림·사용량)와 503(서버 혼잡)은 '잠깐 기다렸다 다시'로 처리합니다.
+    if (status === 429 || /quota|RESOURCE_EXHAUSTED|rate limit|too many requests/i.test(m)) return 'rate';
+    if (status === 503 || /unavailable|high demand|overloaded|service unavailable/i.test(m)) return 'server';
     if (status === 404 || /not found|not supported|does not support|not available/i.test(m)) return 'model';
     // 400 은 대부분 '이 모델이 모르는 설정'(thinking·schema 등)이라 다음 모델로 넘어가 봅니다.
     if (status === 400) return 'retry';
@@ -838,7 +900,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     };
     // thinkingConfig 는 2.5 이상 모델만 알아듣습니다. 넘겨받았을 때만 넣습니다(기본은 생략).
     if (thinking !== null && thinking !== undefined) cfg.thinkingConfig = { thinkingBudget: thinking };
-    const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getKey())}`, {
+    const res = await fetchT(`${API}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(getKey())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -903,19 +965,27 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     if (discoveredModels) return discoveredModels;
     const out = [];
     try {
-      const res = await fetch(`${API}/models?pageSize=200&key=${encodeURIComponent(getKey())}`);
+      const res = await fetchT(`${API}/models?pageSize=200&key=${encodeURIComponent(getKey())}`);
       if (!res.ok) { discoveredModels = out; return out; }
       const data = await res.json().catch(() => null);
       const names = (data?.models || [])
         .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => String(m.name || '').replace(/^models\//, ''))
-        .filter(n => /^gemini/i.test(n) && /flash/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo)/i.test(n));
+        // 503 을 피하려면 쓸 수 있는 모델을 넓게 갖고 있어야 합니다.
+        // flash·flash-lite·pro·preview 까지 다 넣고, 그림·음성·임베딩 같은 모델만 뻍니다.
+        .filter(n => /^gemini/i.test(n) && !/(embedding|imagen|image|tts|audio|live|vision|veo|robotics|computer-use|deep-research|learnlm)/i.test(n));
       const rank = (n) => {
         const v = n.match(/gemini-(\d+)(?:[.-](\d+))?/);
         const ver = v ? Number(v[1]) + (v[2] ? Number(v[2]) / 10 : 0) : 0;
-        return ver + (/latest/i.test(n) ? 0.5 : 0) + (/lite/i.test(n) ? -1 : 0) + (/(preview|exp)/i.test(n) ? -0.3 : 0);
+        let s = ver;
+        if (/flash/i.test(n)) s += 0.6;   // flash 계열을 먼쪽에
+        if (/lite/i.test(n)) s -= 0.4;    // lite 는 그다음
+        if (/pro/i.test(n)) s -= 0.6;     // pro 는 느리고 무료 한도가 빡빡해 뒤쪽
+        if (/latest/i.test(n)) s += 0.5;
+        if (/(preview|exp)/i.test(n)) s -= 0.2;
+        return s;
       };
-      out.push(...names.sort((a, b) => rank(b) - rank(a)).slice(0, 4));
+      out.push(...names.sort((a, b) => rank(b) - rank(a)).slice(0, 10));
     } catch (_) { /* 오프라인 등 — 무시 */ }
     discoveredModels = out;
     return out;
@@ -937,24 +1007,39 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
       const sig = a.model + '#' + a.thinking;
       if (tried.has(sig)) continue;
       tried.add(sig);
-      try {
-        return await requestOnce(a.model, contents, a.thinking);
-      } catch (e) {
-        last = e;
-        if (e.kind === 'key' || e.kind === 'quota' || e.kind === 'blocked' || e.kind === 'network') throw e;
-        // 답이 비었으면(생각에 토큰을 다 쓴 경우 등) 같은 모델을 '생각 끄고' 한 번 더
-        if (e.kind === 'empty' && a.thinking === null) {
-          queue.unshift({ model: a.model, thinking: 0 });
-          continue;
+
+      // 503·429(잠깐 몰렸을 때)에는 0.8~1.2초 쉬었다가 같은 모델을 한 번 더,
+      // 그래도 안 되면 다음 후보(뒤쪽 lite 모델 포함)로 넘어갑니다.
+      let e = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await requestOnce(a.model, contents, a.thinking);
+        } catch (err) {
+          e = err;
+          if (err.kind === 'key' || err.kind === 'blocked' || err.kind === 'network') throw err;
+          if (RETRYABLE.has(err.kind) && attempt === 0) {
+            await sleep(800 + Math.floor(Math.random() * 400));  // 800~1200ms
+            continue;
+          }
+          break;
         }
-        // 모델 이름이 사라졌으면(404) 이 키에 열려 있는 모델을 물어봐서 이어서 시도
-        if (!asked && (e.status === 404 || e.kind === 'model')) {
-          asked = true;
-          const found = await discoverModels();
-          found.forEach(m => queue.push({ model: m, thinking: null }));
-        }
-        // 그 밖(400·500·빈 답)은 다음 후보 모델로 넘어갑니다.
       }
+
+      last = e;
+      // 답이 비었으면(생각에 토큰을 다 쓴 경우 등) 같은 모델을 '생각 끄고' 한 번 더
+      if (e.kind === 'empty' && a.thinking === null) {
+        queue.unshift({ model: a.model, thinking: 0 });
+        continue;
+      }
+      // 모델 이름이 사라졌으면(404) 이 키에 열려 있는 모델을 물어봐서 이어서 시도
+      if (!asked && (e.status === 404 || e.kind === 'model')) {
+        asked = true;
+        const found = await discoverModels();
+        found.forEach(m => { if (!MODELS.includes(m)) queue.push({ model: m, thinking: null }); });
+      }
+      // 붐비는 모델(503·429)이면 다음 모델로 넘어가기 전에 짬 쉬어 갑니다.
+      if (RETRYABLE.has(e.kind)) await sleep(300);
+      // 그 밖(400·500·빈 답)은 다음 후보 모델로 넘어갑니다.
     }
     throw last || new ApiError(0, 'unknown', 'api');
   }
@@ -1012,6 +1097,16 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     }
     if (e.kind === 'quota') {
       addNotice('오늘은 무료 사용량을 다 썼대! 조금 있다가 다시 해 보자. (내일이 되면 다시 넉넉해져 😊)' + code);
+      return;
+    }
+    if (e.kind === 'rate' || e.kind === 'server') {
+      addNotice('구글 AI 서버가 지금 잠깐 붐비나 봐요. 5초 뒤에 다시 눌러 볼래? (오류 ' + (e.status || 503) + ')');
+      console.warn('[tutor] busy', e);
+      return;
+    }
+    if (e.kind === 'timeout') {
+      addNotice('선생님이 대답을 준비하다가 너무 오래 걸렸어. 5초 뒤에 다시 눌러 볼래? (응답 없음)');
+      console.warn('[tutor] timeout', e);
       return;
     }
     if (e.kind === 'network') {
@@ -1189,7 +1284,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   function demoGrade() {
     const p = DEMO[demoState.idx] || DEMO[0];
     addNotice('지금은 데모 모드라서 칠판에 쓴 글씨를 읽을 수 없어. ⚙️에서 API 키를 넣으면 진짜로 봐 줄 수 있어!');
-    teacherSay(`그래도 열심히 썼구나! 최고야! 이 문제의 정답은 ${p.answer}야. ${p.closing}`, [
+    teacherSay(`그래도 열심히 썼구나! 최고야! ${p.closing}`, [
       { type: 'box', x: 80, y: 60, w: 400, h: 92, color: 'green' },
       { type: 'text', x: 96, y: 78, text: `정답은 ${p.answer}`, size: 52, color: 'green' },
     ]);
@@ -1448,7 +1543,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
   async function testKey(key) {
     setKeyMsg('연결해 보는 중…', '');
     try {
-      const res = await fetch(`${API}/models?key=${encodeURIComponent(key)}`, { method: 'GET' });
+      const res = await fetchT(`${API}/models?key=${encodeURIComponent(key)}`, { method: 'GET' });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         const msg = data?.error?.message || ('HTTP ' + res.status);
@@ -1478,6 +1573,7 @@ boardCommands 가 필요 없으면 빈 배열 [] 로.`;
     selectColor(theme().colors[penColor] ? penColor : 'yellow');
     bindPen();
     bindTouchGuards();
+    bindZoomGuards();
     bindEvents();
     updateMode();
     updateHint();
