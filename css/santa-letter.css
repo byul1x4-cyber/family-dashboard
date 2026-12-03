@@ -377,14 +377,18 @@
 
 /* 나중에 읽기 (작고 조용하게) */
 .slx-later {
-  padding: 8px 14px;
+  position: relative;
+  z-index: 2;
+  padding: 9px 16px;
   border: 0;
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 700;
-  color: rgba(255, 248, 230, .78);
-  background: rgba(255, 255, 255, .1);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .16) inset;
+  color: rgba(255, 248, 230, .92);
+  background: rgba(5, 28, 20, .6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .22) inset;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 .slx-later:active { background: rgba(255, 255, 255, .2); }
 
