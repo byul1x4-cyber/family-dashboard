@@ -1579,6 +1579,8 @@
     save();
     render({ keepScroll: true });
     UI.toast('아이 모드로 바꿨어요', { emoji: '🧒' });
+    /* 🎅 부모님이 설정에서 편지를 다시 켜 두었다면, 아이 모드로 바꾸는 순간 봉투부터 짠! */
+    maybeShowSantaLetter(550);
   }
 
   function askActor(opts) {
@@ -1843,6 +1845,258 @@
         '</button>';
     }
     return '<div class="mini-cal">' + dow + cells + '</div>';
+  }
+
+  /* ==================== 🎅 산타 비밀 편지 (2026년 12월) ====================
+     · 아직 읽지 않았으면 다모아에 들어올 때 '화면 가득' 편지 봉투가 짠! 떠요.
+     · 봉투를 누르면 편지지가 펼쳐지고, '다 읽었어요'를 누르면 이 기기에 읽음 기록이 남아요.
+     · 부모님은 ⚙️ 설정에서 언제든 다시 띄우거나 숨길 수 있어요.
+     · 앱 데이터(state)는 건드리지 않습니다 — 이 기기의 localStorage 한 칸만 씁니다. */
+  var SANTA_KEY = 'damoa_santa_letter_2026_read';
+  var santaEl = null;
+  var santaBootTries = 0;
+  var santaOpenedAt = 0;
+
+  function santaRead() {
+    try { return localStorage.getItem(SANTA_KEY) === '1'; } catch (e) { return false; }
+  }
+  function santaMarkRead(on) {
+    try {
+      if (on === false) localStorage.removeItem(SANTA_KEY);
+      else localStorage.setItem(SANTA_KEY, '1');
+    } catch (e) {}
+  }
+
+  /* 편지 본문 — 사용자가 정한 문구 그대로 */
+  var SANTA_PARAS = [
+    '호호호! 북극에서 민국이에게 몰래 보내는 비밀 편지란다.',
+    '안녕, 민국아! 산타 할아버지다.<br>' +
+      '요즘 학교에서 친구들이 "산타는 엄마 아빠야!" 하고 떠든다는 소문이 북극까지 들리더구나. ' +
+      '호호, <em>절대 속지 마라!</em> 이 편지는 엄마 아빠도 몰래 태블릿으로 바로 보낸 거란다.',
+    '산타가 착한 어린이를 뽑는 \'비밀 명단\' 기준은 아무도 모른다. 엄마도, 아빠도 절대 몰라!<br>' +
+      '산타는 겉으로 착한 척하는 게 아니라, 아무도 안 볼 때 <b>얼마나 끈기 있게 노력하고 마음을 다스리는지</b> 지켜본단다.',
+    '올해 민국이가 태권도·수영·하키·축구·체스까지 열심히 땀 흘리고, 미술이랑 영어 책, 수학도 씩씩하게 해낸 거 산타는 다 알고 있지!<br>' +
+      '가끔 마음이 급해져서 짜증이 올라올 때도 있었지만, 스스로 마음을 추스르고 다시 해내려는 그 끈기가 산타 눈엔 정말 기특했단다. ' +
+      '동생 이준이 챙기는 형아 마음도 다 보고 있었고!',
+    '12월에도 지금처럼 자기 일 스스로 챙기고 마음을 예쁘게 다스리면, 크리스마스 밤에 민국이 집 굴뚝(아니, 현관문!)으로 꼭 찾아가마.<br>' +
+      '(선물이 뭔지는 1급 비밀! 엄마한테 물어봐도 엄마도 모른단다 🤫)'
+  ];
+
+  /* 산타 공식 도장 — 원형 빨간 스탬프 */
+  var SANTA_OFFICIAL_SVG =
+    '<div class="slx-official" aria-hidden="true">' +
+      '<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+        '<defs><path id="slxStampArc" d="M60 60 m -43 0 a 43 43 0 1 1 86 0 a 43 43 0 1 1 -86 0"/></defs>' +
+        '<circle cx="60" cy="60" r="57" fill="none" stroke="#C11717" stroke-width="3.2"/>' +
+        '<circle cx="60" cy="60" r="51" fill="none" stroke="#C11717" stroke-width="1.3"/>' +
+        '<circle cx="60" cy="60" r="37" fill="none" stroke="#C11717" stroke-width="1.1"/>' +
+        '<text class="slx-off-arc" fill="#C11717">' +
+          '<textPath href="#slxStampArc" xlink:href="#slxStampArc" startOffset="1%">SANTA CLAUS OFFICIAL · NORTH POLE POST ·</textPath>' +
+        '</text>' +
+        '<text x="60" y="52" text-anchor="middle" font-size="20" fill="#C11717">🎅</text>' +
+        '<text x="60" y="70" text-anchor="middle" font-size="11" font-weight="900" fill="#C11717">SANTA</text>' +
+        '<text class="slx-off-mid" x="60" y="82" text-anchor="middle" fill="#C11717">북극 산타마을 인증</text>' +
+      '</svg>' +
+    '</div>';
+
+  function santaLetterHTML() {
+    var out = '<p class="slx-first">' + SANTA_PARAS[0] + '</p>';
+    for (var i = 1; i < SANTA_PARAS.length; i++) out += '<p>' + SANTA_PARAS[i] + '</p>';
+    out += '<p class="slx-sign">— 북극에서 민국이를 늘 지켜보는 산타 할아버지가 🎅🎄</p>';
+    out += SANTA_OFFICIAL_SVG;
+    return out;
+  }
+
+  /* 배경 눈·별 — 열 때마다 조금씩 달라도 다시 그리면 같게(시드 고정) */
+  var santaSeed = 1225;
+  function santaRnd() {
+    santaSeed = (santaSeed * 1103515245 + 12345) & 0x7fffffff;
+    return santaSeed / 0x7fffffff;
+  }
+  function santaSnowHTML() {
+    var h = '';
+    for (
+      var i = 0; i < 38; i++) {
+      var size = (1.8 + santaRnd() * 4).toFixed(1);
+      h += '<i style="left:' + (santaRnd() * 100).toFixed(2) + '%;width:' + size + 'px;height:' + size +
+        'px;opacity:' + (0.4 + santaRnd() * 0.55).toFixed(2) +
+        ';animation-duration:' + (9 + santaRnd() * 12).toFixed(2) + 's;animation-delay:-' +
+        (santaRnd() * 18).toFixed(2) + 's"></i>';
+    }
+    return h;
+  }
+  function santaStarsHTML() {
+    var h = '';
+    for (var i = 0; i < 46; i++) {
+      var s = (0.6 + santaRnd() * 0.9).toFixed(2);
+      h += '<i style="left:' + (santaRnd() * 100).toFixed(2) + '%;top:' + (santaRnd() * 56).toFixed(2) +
+        '%;transform:scale(' + s + ');animation-delay:-' + (santaRnd() * 3.4).toFixed(2) + 's"></i>';
+    }
+    return h;
+  }
+
+  function santaBuild() {
+    var el = document.createElement('div');
+    el.id = 'santaLetterOverlay';
+    el.className = 'slx';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'santaLetterTitle');
+    el.setAttribute('data-stage', 'env');
+    el.innerHTML =
+      '<div class="slx-night" aria-hidden="true">' +
+        '<span class="slx-moon"></span>' +
+        '<span class="slx-stars">' + santaStarsHTML() + '</span>' +
+        '<span class="slx-hills"></span>' +
+        '<span class="slx-trees">🎄🎄🎄🎄🎄</span>' +
+        '<span class="slx-snow">' + santaSnowHTML() + '</span>' +
+      '</div>' +
+
+      /* ① 큰 편지 봉투 */
+      '<div class="slx-stage slx-env-stage">' +
+        '<button type="button" class="slx-env" data-slx-open ' +
+          'aria-label="산타 할아버지가 민국이에게 보낸 비밀 편지 봉투 — 눌러서 열어보기">' +
+          '<span class="slx-flap" aria-hidden="true"></span>' +
+          '<span class="slx-frame" aria-hidden="true"></span>' +
+          '<span class="slx-shine" aria-hidden="true"></span>' +
+          '<span class="slx-stamp" aria-hidden="true">' +
+            '<b>NORTH POLE</b><em>AIRMAIL</em><i>❄️</i><u>12.25</u>' +
+          '</span>' +
+          '<span class="slx-flap-deco" aria-hidden="true"><i>❄</i><i>❅</i><i>❆</i><i>❄</i></span>' +
+          '<span class="slx-seal" aria-hidden="true">🎅</span>' +
+          '<span class="slx-env-body">' +
+            '<span class="slx-env-holly" aria-hidden="true">🎁 🎄 ✨ 🎄 🎁</span>' +
+            '<span class="slx-to">민국이에게 · 산타가 🎅✉️</span>' +
+            '<span class="slx-secret">엄마아빠한테는 비밀이야 쉿 🤫</span>' +
+            '<span class="slx-tap">봉투를 눌러서 열어봐! 👆</span>' +
+          '</span>' +
+          '<span class="slx-env-foot" aria-hidden="true">🎁 MERRY CHRISTMAS 🎁</span>' +
+        '</button>' +
+        '<button type="button" class="slx-later" data-slx-later>나중에 볼래 · 편지는 그대로 두기</button>' +
+      '</div>' +
+
+      /* ② 화면 가득 편지지 */
+      '<div class="slx-stage slx-letter-stage">' +
+        '<article class="slx-paper">' +
+          '<span class="slx-paper-band" aria-hidden="true"></span>' +
+          '<button type="button" class="slx-x" data-slx-x aria-label="편지 닫기">✕</button>' +
+          '<header class="slx-paper-head">' +
+            '<span class="slx-airmail" aria-hidden="true">✈️ NORTH POLE · SANTA POST</span>' +
+            '<span class="slx-paper-stamp" aria-hidden="true"><i>❄️</i><b>1급 비밀</b></span>' +
+            '<span class="slx-paper-seal" aria-hidden="true">🎅</span>' +
+            '<h2 id="santaLetterTitle">산타 할아버지의 비밀 편지</h2>' +
+            '<p class="slx-paper-to">민국이에게 · 북극에서 왔어요</p>' +
+          '</header>' +
+          '<div class="slx-letter" id="santaLetterBody">' + santaLetterHTML() + '</div>' +
+          '<div class="slx-paper-foot">' +
+            '<button type="button" class="slx-done" data-slx-done>다 읽었어요 · 비밀 편지 숨기기 🤫</button>' +
+            '<p class="slx-hint">숨기면 다시 들어와도 이 봉투가 안 떠요 · ⚙️ 설정에서 다시 띄울 수 있어요</p>' +
+          '</div>' +
+        '</article>' +
+      '</div>';
+
+    el.addEventListener('click', function (e) {
+      /* 여는 데 쓴 그 손가락/클릭이 곧바로 닫지 않게 아주 잠깐은 무시해요 */
+      if (Date.now() - santaOpenedAt < 380) return;
+      var t = e.target;
+      if (!t || !t.closest) t = e.target.parentNode;
+      if (t.closest('[data-slx-open]')) { santaStage('letter'); return; }
+      if (t.closest('[data-slx-later]')) { santaClose(false); return; }
+      if (t.closest('[data-slx-done]') || t.closest('[data-slx-x]')) { santaClose(true); return; }
+      /* 편지지 바깥(밤하늘)을 눌러도 닫혀요 */
+      if (t.closest('.slx-letter-stage') && !t.closest('.slx-paper')) santaClose(true);
+    });
+
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function santaKeyHandler(e) {
+    if (e.key !== 'Escape' || !santaEl || santaEl.hidden) return;
+    santaClose(santaEl.getAttribute('data-stage') === 'letter');
+  }
+
+  /* 봉투 → 편지지 */
+  function santaStage(which) {
+    if (!santaEl) return;
+    var toLetter = which === 'letter';
+    santaEl.setAttribute('data-stage', toLetter ? 'letter' : 'env');
+    var envBtn = santaEl.querySelector('.slx-env');
+    if (envBtn) {
+      if (toLetter) envBtn.setAttribute('tabindex', '-1');
+      else envBtn.removeAttribute('tabindex');
+    }
+    var body = santaEl.querySelector('.slx-letter');
+    if (toLetter && body) body.scrollTop = 0;
+    if (toLetter) {
+      setTimeout(function () {
+        var done = santaEl && santaEl.querySelector('.slx-done');
+        if (done && window.innerWidth > 640) { try { done.focus({ preventScroll: true }); } catch (e2) {} }
+      }, 380);
+    }
+  }
+
+  function santaOpen(stage) {
+    var el = santaEl || santaBuild();
+    santaEl = el;
+    if (!document.body.contains(el)) document.body.appendChild(el);
+    el.hidden = false;
+    /* 다시 띄울 때는 언제나 '편지 봉투'부터 */
+    var startLetter = stage === 'letter';
+    el.setAttribute('data-stage', startLetter ? 'letter' : 'env');
+    var envBtn = el.querySelector('.slx-env');
+    if (envBtn) { if (startLetter) envBtn.setAttribute('tabindex', '-1'); else envBtn.removeAttribute('tabindex'); }
+    var body = el.querySelector('.slx-letter');
+    if (body) body.scrollTop = 0;
+    document.body.classList.add('modal-open');
+    santaOpenedAt = Date.now();
+    void el.offsetWidth;
+    el.classList.add('show');
+    document.addEventListener('keydown', santaKeyHandler);
+    setTimeout(function () {
+      if (!santaEl || santaEl.hidden) return;
+      var target = startLetter ? santaEl.querySelector('.slx-done') : santaEl.querySelector('.slx-env');
+      if (target) { try { target.focus({ preventScroll: true }); } catch (e) {} }
+    }, 420);
+  }
+
+  function santaClose(markRead) {
+    if (!santaEl) return;
+    var el = santaEl;
+    el.classList.remove('show');
+    document.body.classList.remove('modal-open');
+    document.removeEventListener('keydown', santaKeyHandler);
+    if (markRead) santaMarkRead(true);
+    setTimeout(function () {
+      el.hidden = true;
+      el.setAttribute('data-stage', 'env');
+      var envBtn = el.querySelector('.slx-env');
+      if (envBtn) envBtn.removeAttribute('tabindex');
+      var body = el.querySelector('.slx-letter');
+      if (body) body.scrollTop = 0;
+    }, 380);
+    /* 설정 탭이면 '지금은 보임/숨김' 상태 문구를 바로 갱신 */
+    if (view === 'settings') render({ keepScroll: true });
+  }
+
+  /* 다모아에 들어올 때 — 아직 안 읽었으면 봉투를 띄웁니다.
+     소개 창·엄마/아빠 선택 같은 다른 팝업이 떠 있으면 그게 닫힌 뒤에요. */
+  function maybeShowSantaLetter(delay) {
+    /* 아이 모드에서만 자동으로 떠요 — 부모님 모드에서는 조용히 */
+    if (!S || S.mode === 'parent') return;
+    if (santaRead()) return;
+    if (santaEl && !santaEl.hidden) return;
+    santaBootTries++;
+    if (santaBootTries > 16) return;
+    setTimeout(function () {
+      if (!S || S.mode === 'parent') return;
+      if (santaRead()) return;
+      if (santaEl && !santaEl.hidden) return;
+      var busy = document.querySelector('#modalRoot .modal-wrap') || document.querySelector('.bigpop-layer');
+      if (busy) { maybeShowSantaLetter(800); return; }
+      if (document.getElementById('gate') && document.getElementById('gate').hidden === false) return;
+      santaOpen('env');
+    }, delay == null ? 700 : delay);
   }
 
   function renderHome() {
@@ -4689,6 +4943,21 @@
           '<p class="help">태블릿 메시지를 확인하면 이 이름이 부모님 화면에 보여요.</p>' +
         '</div>' +
         '<button type="button" class="btn btn-soft btn-sm" data-act="alert-test">🔔 알림 미리 듣기</button>' +
+      '</div>' +
+
+      '<div class="card">' +
+        cardHead('🎅', '산타 비밀 편지', '민국이 몫 · 이 기기에서만') +
+        '<p class="help">민국이에게 보내는 산타의 큰 비밀 편지예요. 아직 숨기지 않았으면 다모아를 열 때 화면 가득 봉투가 떠요.<br>' +
+        '숨기면 이 기기에서는 다시 안 떠요. 다시 보여 주려면 아래 버튼을 눌러 주세요.</p>' +
+        '<div class="btn-row" style="align-items:center;gap:10px">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-act="santa-letter-toggle">' +
+            (santaRead() ? '🎅 산타 비밀 편지 띄우기' : '🙈 산타 비밀 편지 숨기기') +
+          '</button>' +
+          '<span class="sl-admin-state' + (santaRead() ? ' off' : '') + '">' +
+            (santaRead() ? '지금은 숨김' : '지금은 보임') +
+          '</span>' +
+        '</div>' +
+        '<p class="help" style="margin-top:8px">태블릿(아이)과 엄마·아빠 폰은 각자 기억해요. 한 기기에서 숨겨도 다른 기기 봉투는 그대로예요.</p>' +
       '</div>' +
 
       ntfyCardHTML() +
@@ -7949,6 +8218,23 @@
     switch (act) {
       case 'goto': setView(el.getAttribute('data-view')); break;
 
+      /* 🎅 산타 비밀 편지 — 부모님 설정에서 띄우기 / 숨기기 */
+      case 'santa-letter-toggle': {
+        if (santaRead()) {
+          /* 지금은 숨김 → 다시 띄우기 (언제나 편지 봉투부터) */
+          santaMarkRead(false);
+          santaOpen('env');
+          render({ keepScroll: true });
+          UI.toast('산타 비밀 편지를 다시 띄웠어요', { emoji: '🎅', kind: 'good', duration: 2200 });
+        } else {
+          /* 지금은 보임 → 숨기기 */
+          santaMarkRead(true);
+          render({ keepScroll: true });
+          UI.toast('산타 비밀 편지를 숨겼어요', { emoji: '🙈', kind: 'good', duration: 2200 });
+        }
+        break;
+      }
+
       case 'pick-kid': {
         var kid = childById(el.getAttribute('data-id'));
         selectChild(kid.id);
@@ -8394,6 +8680,8 @@
     maybeShowBanner();
     startSchoolAutoWatch();
     maybeAutoOpenSchool();
+    /* 🎅 아직 안 읽었으면 화면 가득 산타 편지 봉투가 짠! (다른 팝업이 있으면 그 뒤에) */
+    maybeShowSantaLetter(900);
   }
 
   /* ---------- 가족 입장(잠금) 화면 ---------- */
@@ -8460,7 +8748,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 107;            /* index.html 의 ?v=107 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 108;            /* index.html 의 ?v=108 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 

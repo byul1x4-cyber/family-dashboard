@@ -1,0 +1,620 @@
+/* =========================================================
+   우리집 다모아 · 🎅 산타 비밀 편지 (santa-letter.css)
+   ---------------------------------------------------------
+   · 아직 안 읽었을 때 다모아에 들어오면 '화면 가득' 산타 편지 봉투가 짠!
+   · 봉투를 누르면 화면 가득 크리스마스 편지지가 펼쳐집니다.
+   · christmas2.css 색을 쓰되, 테마가 빠져도 보이도록 기본값을 함께 적어요.
+   · 앱의 다른 카드·버튼 모양(.card, .btn, .modal)은 건드리지 않습니다.
+   ========================================================= */
+
+.slx {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: block;
+  overflow: hidden;
+  background: #04170F;
+  opacity: 0;
+  transition: opacity .34s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.slx.show { opacity: 1; }
+
+/* ---------------------------------------------------------
+   ① 크리스마스 밤 배경 — 별·눈·언덕·나무
+   --------------------------------------------------------- */
+.slx-night {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 6%, rgba(255, 214, 130, .22), rgba(255, 214, 130, 0) 46%),
+    radial-gradient(circle at 10% 76%, rgba(64, 205, 150, .16), rgba(64, 205, 150, 0) 46%),
+    radial-gradient(circle at 90% 66%, rgba(120, 170, 255, .13), rgba(120, 170, 255, 0) 44%),
+    linear-gradient(178deg, #03150F 0%, #06241A 36%, #0A3327 66%, #04170F 100%);
+}
+.slx-moon {
+  position: absolute;
+  top: 5%;
+  left: 8%;
+  width: clamp(46px, 9vw, 86px);
+  height: clamp(46px, 9vw, 86px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #FFFCEB, #FFE9A8 58%, #F5CE73 100%);
+  box-shadow: 0 0 40px rgba(255, 226, 150, .55), 0 0 90px rgba(255, 226, 150, .25);
+  opacity: .9;
+}
+.slx-stars { position: absolute; inset: 0; }
+.slx-stars i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #FFFCEB;
+  opacity: .85;
+  animation: slxTwinkle 3.4s ease-in-out infinite;
+}
+.slx-hills {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20%;
+  background: linear-gradient(180deg, rgba(233, 246, 240, 0), rgba(233, 246, 240, .28) 58%, rgba(240, 250, 246, .62) 100%);
+}
+.slx-trees {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1%;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  font-size: clamp(26px, 6.2vw, 58px);
+  line-height: 1;
+  opacity: .42;
+  filter: brightness(.55) saturate(1.2);
+  pointer-events: none;
+}
+.slx-snow { position: absolute; inset: 0; pointer-events: none; }
+.slx-snow i {
+  position: absolute;
+  top: -8%;
+  border-radius: 50%;
+  background: #FFFFFF;
+  opacity: .8;
+  animation-name: slxFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes slxTwinkle {
+  0%, 100% { opacity: .25; transform: scale(.7); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@keyframes slxFall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  100% { transform: translate3d(3vw, 112vh, 0) rotate(220deg); }
+}
+
+/* ---------------------------------------------------------
+   ② 무대 — 봉투 / 편지지 두 장을 겹쳐 두고 부드럽게 바꿔요
+   --------------------------------------------------------- */
+.slx-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  transition: opacity .3s ease, transform .38s cubic-bezier(.2, .9, .3, 1);
+}
+.slx-letter-stage {
+  opacity: 0;
+  transform: translateY(20px) scale(.965);
+  pointer-events: none;
+}
+.slx[data-stage="letter"] .slx-env-stage {
+  opacity: 0;
+  transform: scale(.93) rotate(-1.5deg);
+  pointer-events: none;
+}
+.slx[data-stage="letter"] .slx-letter-stage {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------
+   ③ 큰 편지 봉투
+   --------------------------------------------------------- */
+.slx-env {
+  position: relative;
+  width: min(92vw, 680px);
+  height: min(84dvh, 820px);
+  min-height: 360px;
+  max-height: calc(100dvh - 44px);
+  padding: 0;
+  border: 0;
+  border-radius: 30px;
+  overflow: hidden;
+  text-align: center;
+  color: #FFF8E6;
+  background:
+    radial-gradient(circle at 18% 4%, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(165deg, #A31414 0%, #C81C1C 42%, #8E0F0F 100%);
+  box-shadow:
+    0 0 0 3px #6E0A0A,
+    0 0 0 7px #F2C244,
+    0 0 0 9px #B98314,
+    0 0 0 12px rgba(10, 74, 47, .75),
+    0 26px 64px rgba(0, 0, 0, .62),
+    0 0 90px rgba(242, 194, 68, .3);
+  transform: scale(.86) rotate(-2.5deg);
+  opacity: 0;
+  transition: transform .62s cubic-bezier(.2, .9, .3, 1.12), opacity .5s ease;
+  animation: slxBob 5.2s ease-in-out infinite;
+}
+.slx.show .slx-env { transform: none; opacity: 1; }
+.slx-env:active { filter: brightness(1.06); }
+
+/* 안쪽 점선 금테 */
+.slx-frame {
+  position: absolute;
+  inset: 15px;
+  border: 2px dashed rgba(255, 240, 200, .5);
+  border-radius: 20px;
+  pointer-events: none;
+}
+
+/* 봉투 뚜껑(위쪽 삼각형) — 금색 테두리 */
+.slx-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 47%;
+  background: linear-gradient(180deg, #F2C244, #B98314);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.slx-flap::after {
+  content: '';
+  position: absolute;
+  inset: 9px 9px 0;
+  background:
+    radial-gradient(circle at 14px 14px, rgba(255, 255, 255, .09) 2px, transparent 2.6px) 0 0 / 28px 28px,
+    linear-gradient(180deg, #E23A2E 0%, #C11717 55%, #9A1212 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* 봉투 뚜껑 위 눈송이 */
+.slx-flap-deco { position: absolute; inset: 0; pointer-events: none; }
+.slx-flap-deco i {
+  position: absolute;
+  font-style: normal;
+  font-size: clamp(12px, 2.6vw, 22px);
+  color: rgba(255, 255, 255, .42);
+  animation: slxTwinkle 4.6s ease-in-out infinite;
+}
+.slx-flap-deco i:nth-child(1) { left: 13%; top: 8%; }
+.slx-flap-deco i:nth-child(2) { left: 27%; top: 23%; font-size: clamp(9px, 1.9vw, 15px); animation-delay: -1.4s; }
+.slx-flap-deco i:nth-child(3) { right: 15%; top: 13%; animation-delay: -2.3s; }
+.slx-flap-deco i:nth-child(4) { right: 29%; top: 27%; font-size: clamp(10px, 2.1vw, 17px); animation-delay: -.8s; }
+.slx-flap::before {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 22%;
+  height: 2px;
+  background: rgba(255, 236, 190, .35);
+  box-shadow: 0 12px 0 rgba(255, 236, 190, .18);
+  pointer-events: none;
+}
+
+/* 반짝 지나가는 빛 */
+.slx-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .3) 46%, transparent 62%);
+  transform: translateX(-130%);
+  animation: slxShine 5.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 북극 우표 — 톱니(천공) 테두리 */
+.slx-stamp {
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  width: clamp(58px, 13vw, 78px);
+  padding: clamp(7px, 1.6vw, 10px) 6px clamp(6px, 1.4vw, 9px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5px;
+  border-radius: 3px;
+  transform: rotate(7deg);
+  color: #9A1212;
+  background:
+    radial-gradient(circle 2.6px at 5px 4px, #A31414 2.6px, transparent 3px) 0 0 / 10px 10px repeat-x,
+    radial-gradient(circle 2.6px at 5px 6px, #A31414 2.6px, transparent 3px) 0 100% / 10px 10px repeat-x,
+    radial-gradient(circle 2.6px at 4px 5px, #A31414 2.6px, transparent 3px) 0 0 / 10px 10px repeat-y,
+    radial-gradient(circle 2.6px at 6px 5px, #A31414 2.6px, transparent 3px) 100% 0 / 10px 10px repeat-y,
+    #FFFCF0;
+  box-shadow: 0 4px 12px rgba(60, 4, 4, .5);
+}
+.slx-stamp b {
+  font-size: clamp(6.5px, 1.55vw, 8.5px);
+  line-height: 1.15;
+  font-weight: 900;
+  letter-spacing: .3px;
+  white-space: nowrap;
+}
+.slx-stamp em {
+  font-style: normal;
+  font-size: clamp(6.5px, 1.55vw, 8.5px);
+  font-weight: 900;
+  letter-spacing: .6px;
+  padding: 1px 0;
+}
+.slx-stamp i {
+  font-style: normal;
+  font-size: clamp(15px, 3.6vw, 21px);
+  line-height: 1.05;
+}
+.slx-stamp u {
+  text-decoration: none;
+  font-size: clamp(7.5px, 1.8vw, 9.5px);
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+/* 빨간 실링 왁스 인장 */
+.slx-seal {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: clamp(66px, 15vw, 96px);
+  height: clamp(66px, 15vw, 96px);
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  font-size: clamp(30px, 7.4vw, 44px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #FFF1C6, #EFC44F 56%, #B98314 100%);
+  box-shadow:
+    0 6px 16px rgba(60, 4, 4, .5),
+    0 0 0 5px rgba(154, 18, 18, .92),
+    0 0 0 8px rgba(242, 194, 68, .55),
+    0 0 40px rgba(255, 208, 110, .45);
+  animation: slxSealPulse 2.6s ease-in-out infinite;
+}
+
+/* 봉투 글씨 */
+.slx-env-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 47%;
+  bottom: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.5vh, 14px);
+  padding: clamp(34px, 7vh, 60px) 7% 0;
+}
+.slx-env-holly {
+  font-size: clamp(12px, 2.6vw, 17px);
+  letter-spacing: 6px;
+  opacity: .9;
+}
+.slx-to {
+  font-family: var(--font-round, "Jua", "Apple SD Gothic Neo", sans-serif);
+  font-size: clamp(19px, min(5.6vw, 5.2vh), 34px);
+  line-height: 1.26;
+  color: #FFF9E9;
+  text-shadow: 0 3px 10px rgba(70, 4, 4, .5);
+}
+.slx-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: clamp(5px, 1.1vh, 9px) clamp(12px, 3vw, 20px);
+  border-radius: 999px;
+  font-size: clamp(13px, min(3.9vw, 3.4vh), 21px);
+  font-weight: 800;
+  line-height: 1.24;
+  color: #FFE9A8;
+  background: rgba(88, 6, 6, .78);
+  box-shadow: 0 0 0 2px rgba(242, 194, 68, .8) inset, 0 4px 12px rgba(60, 4, 4, .35);
+}
+.slx-tap {
+  font-family: var(--font-round, "Jua", "Apple SD Gothic Neo", sans-serif);
+  font-size: clamp(13px, min(3.6vw, 3.1vh), 19px);
+  color: #FFE9A8;
+  text-shadow: 0 2px 8px rgba(70, 4, 4, .55);
+  animation: slxTap 1.7s ease-in-out infinite;
+}
+.slx-env-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(10px, 2.4vw, 13px);
+  font-weight: 900;
+  letter-spacing: 2.5px;
+  color: #6E0A0A;
+  background: linear-gradient(180deg, #F7D98E, #E9B93C 60%, #C99323);
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, .45) inset;
+}
+
+@keyframes slxBob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
+@keyframes slxSealPulse {
+  0%, 100% { box-shadow: 0 6px 16px rgba(60, 4, 4, .5), 0 0 0 5px rgba(154, 18, 18, .92), 0 0 0 8px rgba(242, 194, 68, .55), 0 0 40px rgba(255, 208, 110, .45); }
+  50% { box-shadow: 0 6px 16px rgba(60, 4, 4, .5), 0 0 0 5px rgba(154, 18, 18, .92), 0 0 0 9px rgba(242, 194, 68, .8), 0 0 62px rgba(255, 208, 110, .75); }
+}
+@keyframes slxTap {
+  0%, 100% { transform: translateY(0) scale(1); opacity: .92; }
+  50% { transform: translateY(-3px) scale(1.045); opacity: 1; }
+}
+@keyframes slxShine {
+  0%, 58% { transform: translateX(-130%); }
+  90%, 100% { transform: translateX(130%); }
+}
+
+/* 나중에 읽기 (작고 조용하게) */
+.slx-later {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 248, 230, .78);
+  background: rgba(255, 255, 255, .1);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .16) inset;
+}
+.slx-later:active { background: rgba(255, 255, 255, .2); }
+
+/* ---------------------------------------------------------
+   ④ 화면 가득 편지지
+   --------------------------------------------------------- */
+.slx-paper {
+  position: relative;
+  width: min(94vw, 760px);
+  height: min(90dvh, 900px);
+  max-height: calc(100dvh - 26px);
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px;
+  color: #2E2317;
+  background:
+    repeating-linear-gradient(180deg, rgba(203, 164, 106, .12) 0 1px, rgba(203, 164, 106, 0) 1px 38px),
+    radial-gradient(circle at 12% 0%, rgba(255, 240, 200, .9), rgba(255, 240, 200, 0) 44%),
+    linear-gradient(180deg, #FFFDF6 0%, #FFF6E5 58%, #FBEBCE 100%);
+  box-shadow:
+    0 0 0 3px #0A4A2F,
+    0 0 0 7px #F2C244,
+    0 0 0 10px #C11717,
+    0 0 0 13px rgba(10, 74, 47, .55),
+    0 28px 66px rgba(0, 0, 0, .62);
+}
+/* 위쪽 사탕 리본 */
+.slx-paper-band {
+  flex: 0 0 auto;
+  height: 12px;
+  background: repeating-linear-gradient(135deg, #D92323 0 12px, #F6E3B6 12px 16px, #12734A 16px 28px, #F6E3B6 28px 32px);
+}
+
+/* 닫기 X */
+.slx-x {
+  position: absolute;
+  top: 20px;
+  left: 16px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 900;
+  color: #9A1212;
+  background: rgba(255, 255, 255, .9);
+  box-shadow: 0 1px 5px rgba(120, 70, 20, .3), 0 0 0 1.5px rgba(226, 201, 154, .95) inset;
+}
+.slx-x:active { transform: scale(.94); }
+
+.slx-paper-head {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 12px clamp(14px, 4vw, 30px) 6px;
+  text-align: center;
+}
+.slx-airmail {
+  display: inline-block;
+  font-size: clamp(9.5px, 2.2vw, 12px);
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  color: #12734A;
+  opacity: .85;
+}
+.slx-paper-seal {
+  display: block;
+  margin: 2px auto 2px;
+  width: clamp(44px, 9vw, 58px);
+  height: clamp(44px, 9vw, 58px);
+  line-height: clamp(44px, 9vw, 58px);
+  font-size: clamp(22px, 5vw, 30px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #FFF1C6, #EFC44F 56%, #B98314 100%);
+  box-shadow: 0 3px 9px rgba(120, 70, 20, .3), 0 0 0 3px rgba(255, 255, 255, .8), 0 0 0 5px rgba(193, 23, 23, .35);
+  transform: rotate(-4deg);
+}
+.slx-paper-head h2 {
+  font-family: var(--font-round, "Jua", "Apple SD Gothic Neo", sans-serif);
+  font-weight: 400;
+  font-size: clamp(18px, min(4.4vw, 2.9vh), 27px);
+  line-height: 1.28;
+  color: #9A1212;
+  letter-spacing: 0;
+}
+.slx-paper-to {
+  margin-top: 3px;
+  font-size: clamp(11px, 2.6vw, 14px);
+  font-weight: 800;
+  color: #7A6552;
+}
+/* 우표 */
+.slx-paper-stamp {
+  position: absolute;
+  top: 12px;
+  right: clamp(12px, 3vw, 24px);
+  width: clamp(48px, 11vw, 66px);
+  padding: 6px 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: clamp(15px, 3.6vw, 20px);
+  line-height: 1.1;
+  color: #9A1212;
+  background: rgba(255, 252, 240, .95);
+  border-radius: 4px;
+  outline: 2px dashed rgba(154, 18, 18, .5);
+  outline-offset: -5px;
+  transform: rotate(8deg);
+  box-shadow: 0 2px 6px rgba(120, 70, 20, .22);
+}
+.slx-paper-stamp b {
+  font-size: clamp(7.5px, 1.9vw, 9.5px);
+  font-weight: 900;
+  letter-spacing: .4px;
+  white-space: nowrap;
+}
+
+/* 본문 */
+.slx-letter {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 4px clamp(16px, 4.4vw, 38px) 6px;
+  font-size: clamp(15.5px, min(2.5vw, 2.15vh), 19.5px);
+  line-height: 2.02;
+  color: #2E2317;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 태블릿처럼 넓어도 아이가 읽기 좋게 한 줄 길이를 묶어요 */
+.slx-letter > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.slx-letter p { margin: 0 auto 13px; }
+.slx-letter p:last-child { margin-bottom: 0; }
+.slx-letter .slx-first {
+  font-family: var(--font-round, "Jua", "Apple SD Gothic Neo", sans-serif);
+  font-size: 1.02em;
+  color: #9A1212;
+}
+.slx-letter em {
+  font-style: normal;
+  font-weight: 800;
+  color: #A51616;
+  background: linear-gradient(transparent 56%, #FFE9A8 56%);
+}
+.slx-letter b { color: #0A4A2F; }
+.slx-letter .slx-sign {
+  margin-top: 4px;
+  text-align: right;
+  font-weight: 800;
+  line-height: 1.7;
+  color: #0A4A2F;
+}
+
+/* 산타 공식 도장 (편지 끝에 딱) */
+.slx-official {
+  width: clamp(96px, 24vw, 132px);
+  margin: 10px 0 2px auto;
+  transform: rotate(-9deg);
+  opacity: .88;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.slx-official svg { display: block; width: 100%; height: auto; overflow: visible; }
+.slx-off-arc {
+  font-family: var(--font, sans-serif);
+  font-size: 10.2px;
+  font-weight: 900;
+  letter-spacing: 1.15px;
+}
+.slx-official .slx-off-mid {
+  font-family: var(--font-round, "Jua", sans-serif);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: -.2px;
+}
+
+/* 아래 버튼 */
+.slx-paper-foot {
+  flex: 0 0 auto;
+  padding: 8px clamp(14px, 4vw, 26px) calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(255, 243, 220, 0), #FFF3DC 42%);
+}
+.slx-done {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 16px;
+  font-family: var(--font-round, "Jua", "Apple SD Gothic Neo", sans-serif);
+  font-size: clamp(15px, min(3.6vw, 2.6vh), 19px);
+  color: #FFF9E9;
+  background: linear-gradient(160deg, #E8483C 0%, #C11717 55%, #9A1212 100%);
+  box-shadow:
+    0 6px 16px rgba(140, 20, 20, .32),
+    0 0 0 2px rgba(242, 194, 68, .8) inset;
+}
+.slx-done:active { transform: translateY(1px); }
+.slx-hint {
+  margin-top: 6px;
+  text-align: center;
+  font-size: clamp(10.5px, 2.3vw, 12.5px);
+  line-height: 1.5;
+  color: #9A8468;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slx-env, .slx-shine, .slx-seal, .slx-tap, .slx-stars i, .slx-snow i { animation: none; }
+  .slx, .slx-stage, .slx-env { transition: none; }
+}
+
+/* ---------------------------------------------------------
+   ⑤ 설정 탭의 작은 안내 카드
+   --------------------------------------------------------- */
+.sl-admin-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 5px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0A4A2F;
+  background: #E4F4EA;
+}
+.sl-admin-state.off { color: #8A4A0E; background: #FFF0C8; }
