@@ -451,6 +451,13 @@
       };
     }).filter(Boolean).slice(0, 40);
 
+    /* 🎅 산타 비밀 편지 — 어떤 편지를 보여 줄지(1·2·0=숨김)와 마지막으로 띄운 버전(공유).
+       이 값이 없던 예전 가족 문서는 '2편 · 2'로 봐서, 1편만 읽었던 기기에도 2편이 새로 떠요. */
+    var sw = raw.santaLetterWhich;
+    s.santaLetterWhich = (sw === 0 || sw === 1 || sw === 2) ? sw : 2;
+    var sv = parseFloat(raw.santaLetterVer);
+    s.santaLetterVer = (isFinite(sv) && sv > 0) ? sv : 2;
+
     return s;
   }
 
@@ -1849,38 +1856,83 @@
 
   /* ==================== 🎅 산타 비밀 편지 (2026년 12월) ====================
      · 아직 읽지 않았으면 다모아에 들어올 때 '화면 가득' 편지 봉투가 짠! 떠요.
-     · 봉투를 누르면 편지지가 펼쳐지고, '다 읽었어요'를 누르면 이 기기에 읽음 기록이 남아요.
-     · 부모님은 ⚙️ 설정에서 언제든 다시 띄우거나 숨길 수 있어요.
-     · 앱 데이터(state)는 건드리지 않습니다 — 이 기기의 localStorage 한 칸만 씁니다. */
-  var SANTA_KEY = 'damoa_santa_letter_2026_read';
+     · 봉투를 누르면 편지지가 펼쳐지고, '다 읽었어요'를 누르면 이 기기에 읽은 버전이 남아요.
+     · 편지는 1편·2편이 있고, 부모님은 ⚙️ 설정에서 1편·2편 띄우기·숨기기를 할 수 있어요.
+     · "어느 편지를 띄울지"와 "마지막으로 띄운 버전"은 가족 클라우드(state)에 같이 저장돼
+       패드·폰 어느 기기에서 눌러도 다른 기기에 몇 초 안에 뜹니다.
+       기기별 '읽음'은 그 기기의 localStorage 한 칸에만 남깁니다. */
+  var SANTA_KEY = 'damoa_santa_letter_2026_read';   /* 이 기기가 마지막으로 읽고 숨긴 편지 버전 */
   var santaEl = null;
   var santaBootTries = 0;
   var santaOpenedAt = 0;
+  var santaSeenVer = null;                          /* 이 실행에서 마지막으로 본 공유 버전 */
 
+  /* 🎅 공유 상태 두 칸 — 부모님이 설정에서 '띄우기'를 누르면 santaLetterVer 가 바뀌고,
+     같은 가족 클라우드를 쓰는 패드(아이 기기)에도 실시간으로 뜹니다.
+       · santaLetterWhich : 어떤 편지를 보여 줄지 (1편 · 2편 · 0=숨김)
+       · santaLetterVer   : 마지막으로 띄운 시각(숫자). 기기마다 이 값을 '읽음'으로 기억해요. */
+  function santaWhich() {
+    var w = S && S.santaLetterWhich;
+    if (w === 0 || w === 1 || w === 2) return w;
+    return 2;                       /* 기본은 두 번째 비밀 편지 */
+  }
+  function santaVer() { return String((S && S.santaLetterVer) || 2); }
   function santaRead() {
-    try { return localStorage.getItem(SANTA_KEY) === '1'; } catch (e) { return false; }
+    if (!santaWhich()) return true;   /* 숨김 상태 — 어느 기기에도 안 떠요 */
+    try { return localStorage.getItem(SANTA_KEY) === santaVer(); } catch (e) { return false; }
   }
   function santaMarkRead(on) {
     try {
       if (on === false) localStorage.removeItem(SANTA_KEY);
-      else localStorage.setItem(SANTA_KEY, '1');
+      else localStorage.setItem(SANTA_KEY, santaVer());
     } catch (e) {}
   }
 
-  /* 편지 본문 — 사용자가 정한 문구 그대로 */
-  var SANTA_PARAS = [
-    '호호호! 북극에서 민국이에게 몰래 보내는 비밀 편지란다.',
-    '안녕, 민국아! 산타 할아버지다.<br>' +
-      '요즘 학교에서 친구들이 "산타는 엄마 아빠야!" 하고 떠든다는 소문이 북극까지 들리더구나. ' +
-      '호호, <em>절대 속지 마라!</em> 이 편지는 엄마 아빠도 몰래 태블릿으로 바로 보낸 거란다.',
-    '산타가 착한 어린이를 뽑는 \'비밀 명단\' 기준은 아무도 모른다. 엄마도, 아빠도 절대 몰라!<br>' +
-      '산타는 겉으로 착한 척하는 게 아니라, 아무도 안 볼 때 <b>얼마나 끈기 있게 노력하고 마음을 다스리는지</b> 지켜본단다.',
-    '올해 민국이가 태권도·수영·하키·축구·체스까지 열심히 땀 흘리고, 미술이랑 영어 책, 수학도 씩씩하게 해낸 거 산타는 다 알고 있지!<br>' +
-      '가끔 마음이 급해져서 짜증이 올라올 때도 있었지만, 스스로 마음을 추스르고 다시 해내려는 그 끈기가 산타 눈엔 정말 기특했단다. ' +
-      '동생 이준이 챙기는 형아 마음도 다 보고 있었고!',
-    '12월에도 지금처럼 자기 일 스스로 챙기고 마음을 예쁘게 다스리면, 크리스마스 밤에 민국이 집 굴뚝(아니, 현관문!)으로 꼭 찾아가마.<br>' +
-      '(선물이 뭔지는 1급 비밀! 엄마한테 물어봐도 엄마도 모른단다 🤫)'
-  ];
+  /* 편지 본문 — 사용자가 정한 문구 그대로 (1편 · 2편) */
+  var SANTA_LETTERS = {
+    1: {
+      title: '산타 할아버지의 비밀 편지',
+      to: '민국이에게 · 북극에서 왔어요',
+      envTo: '민국이에게 · 산타가 🎅✉️',
+      sign: '— 북극에서 민국이를 늘 지켜보는 산타 할아버지가 🎅🎄',
+      paras: [
+        '호호호! 북극에서 민국이에게 몰래 보내는 비밀 편지란다.',
+        '안녕, 민국아! 산타 할아버지다.<br>' +
+          '요즘 학교에서 친구들이 "산타는 엄마 아빠야!" 하고 떠든다는 소문이 북극까지 들리더구나. ' +
+          '호호, <em>절대 속지 마라!</em> 이 편지는 엄마 아빠도 몰래 태블릿으로 바로 보낸 거란다.',
+        '산타가 착한 어린이를 뽑는 \'비밀 명단\' 기준은 아무도 모른다. 엄마도, 아빠도 절대 몰라!<br>' +
+          '산타는 겉으로 착한 척하는 게 아니라, 아무도 안 볼 때 <b>얼마나 끈기 있게 노력하고 마음을 다스리는지</b> 지켜본단다.',
+        '올해 민국이가 태권도·수영·하키·축구·체스까지 열심히 땀 흘리고, 미술이랑 영어 책, 수학도 씩씩하게 해낸 거 산타는 다 알고 있지!<br>' +
+          '가끔 마음이 급해져서 짜증이 올라올 때도 있었지만, 스스로 마음을 추스르고 다시 해내려는 그 끈기가 산타 눈엔 정말 기특했단다. ' +
+          '동생 이준이 챙기는 형아 마음도 다 보고 있었고!',
+        '12월에도 지금처럼 자기 일 스스로 챙기고 마음을 예쁘게 다스리면, 크리스마스 밤에 민국이 집 굴뚝(아니, 현관문!)으로 꼭 찾아가마.<br>' +
+          '(선물이 뭔지는 1급 비밀! 엄마한테 물어봐도 엄마도 모른단다 🤫)'
+      ]
+    },
+    2: {
+      title: '산타 할아버지의 두 번째 비밀 편지',
+      to: '민국이에게 · 두 번째 비밀 편지가 도착했어요',
+      envTo: '민국이에게 · 산타의 두 번째 편지 🎅✉️',
+      sign: '— 북극에서 민국이를 늘 지켜보는 산타 할아버지가 🎅🎄',
+      paras: [
+        '민국아, 북극에서 산타 할아버지가 비밀 편지를 한 번 더 보낸다! 호호호 🎅',
+        '요즘 학교에서 친구들이 "산타는 없어, 엄마 아빠야!" 하고 말할 때가 있지? 민국이한테만 북극의 진짜 비밀 하나 알려 줄게.',
+        '사실 산타는 \'착한 어린이 명단\'에 오른 아이들한테만 직접 선물을 준단다. 만약 명단에 못 오른 친구가 있으면, ' +
+          '산타가 그 친구 부모님한테 몰래 연락을 해서 아이가 실망하지 않게 대신 사 달라고 부탁하거든. 그래서 그 친구들은 산타가 엄마 아빠인 줄 아는 거야. ' +
+          '또 요즘엔 멋진 장난감이나 게임기는 요정들이 다 못 만들어서, 산타가 장난감 회사랑 비밀로 약속해서 직접 상자로 보내 주기도 한단다!',
+        '그러니까 민국이는 산타랑 꼭 하나 약속하자! 엄마 아빠 말씀 잘 듣고, 속상하거나 힘든 일이 있어도 <b>징징거리지 않고</b>, ' +
+          '<b>화내지 않고</b>, <b>소리 지르지 않고</b> 차분하고 씩씩하게 지내는 거야. ' +
+          '산타가 북극에서 반짝이는 망원경으로 다 보고 있다가 착한 어린이 명단에 딱 적어 둘게!',
+        '혹시 산타한테 하고 싶은 말이 있다면 종이에 손으로 써 놓으렴. 민국이가 어디에 써 놓아도 산타는 다 보고 다 듣고 있으니까 꼭 읽고 있을게!',
+        '그리고 마지막으로 쉿! 이 편지는 너랑 산타만의 비밀이니까 <b>엄마 아빠한테도 절대 말하면 안 된다!</b> 우리 둘만의 비밀 약속이야!'
+      ]
+    }
+  };
+
+  function santaLetterData() {
+    var w = santaWhich();
+    return SANTA_LETTERS[w === 1 ? 1 : 2];
+  }
 
   /* 산타 공식 도장 — 원형 빨간 스탬프 */
   var SANTA_OFFICIAL_SVG =
@@ -1900,9 +1952,10 @@
     '</div>';
 
   function santaLetterHTML() {
-    var out = '<p class="slx-first">' + SANTA_PARAS[0] + '</p>';
-    for (var i = 1; i < SANTA_PARAS.length; i++) out += '<p>' + SANTA_PARAS[i] + '</p>';
-    out += '<p class="slx-sign">— 북극에서 민국이를 늘 지켜보는 산타 할아버지가 🎅🎄</p>';
+    var L = santaLetterData();
+    var out = '<p class="slx-first">' + L.paras[0] + '</p>';
+    for (var i = 1; i < L.paras.length; i++) out += '<p>' + L.paras[i] + '</p>';
+    out += '<p class="slx-sign">' + L.sign + '</p>';
     out += SANTA_OFFICIAL_SVG;
     return out;
   }
@@ -1936,6 +1989,8 @@
   }
 
   function santaBuild() {
+    var L = santaLetterData();
+    var which = santaWhich() === 1 ? 1 : 2;
     var el = document.createElement('div');
     el.id = 'santaLetterOverlay';
     el.className = 'slx';
@@ -1943,6 +1998,7 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-labelledby', 'santaLetterTitle');
     el.setAttribute('data-stage', 'env');
+    el.setAttribute('data-which', String(which));
     el.innerHTML =
       '<div class="slx-night" aria-hidden="true">' +
         '<span class="slx-moon"></span>' +
@@ -1966,7 +2022,7 @@
           '<span class="slx-seal" aria-hidden="true">🎅</span>' +
           '<span class="slx-env-body">' +
             '<span class="slx-env-holly" aria-hidden="true">🎁 🎄 ✨ 🎄 🎁</span>' +
-            '<span class="slx-to">민국이에게 · 산타가 🎅✉️</span>' +
+            '<span class="slx-to">' + L.envTo + '</span>' +
             '<span class="slx-secret">엄마아빠한테는 비밀이야 쉿 🤫</span>' +
             '<span class="slx-tap">봉투를 눌러서 열어봐! 👆</span>' +
           '</span>' +
@@ -1981,11 +2037,11 @@
           '<span class="slx-paper-band" aria-hidden="true"></span>' +
           '<button type="button" class="slx-x" data-slx-x aria-label="편지 닫기">✕</button>' +
           '<header class="slx-paper-head">' +
-            '<span class="slx-airmail" aria-hidden="true">✈️ NORTH POLE · SANTA POST</span>' +
+            '<span class="slx-airmail" aria-hidden="true">✈️ NORTH POLE · SANTA POST' + (which === 2 ? ' · 2ND LETTER' : '') + '</span>' +
             '<span class="slx-paper-stamp" aria-hidden="true"><i>❄️</i><b>1급 비밀</b></span>' +
             '<span class="slx-paper-seal" aria-hidden="true">🎅</span>' +
-            '<h2 id="santaLetterTitle">산타 할아버지의 비밀 편지</h2>' +
-            '<p class="slx-paper-to">민국이에게 · 북극에서 왔어요</p>' +
+            '<h2 id="santaLetterTitle">' + L.title + '</h2>' +
+            '<p class="slx-paper-to">' + L.to + '</p>' +
           '</header>' +
           '<div class="slx-letter" id="santaLetterBody">' + santaLetterHTML() + '</div>' +
           '<div class="slx-paper-foot">' +
@@ -2037,6 +2093,12 @@
   }
 
   function santaOpen(stage) {
+    var which = String(santaWhich() === 1 ? 1 : 2);
+    /* 1편 ↔ 2편이 바뀌었으면 속지를 새로 그립니다 */
+    if (santaEl && santaEl.getAttribute('data-which') !== which) {
+      try { if (santaEl.parentNode) santaEl.parentNode.removeChild(santaEl); } catch (e) {}
+      santaEl = null;
+    }
     var el = santaEl || santaBuild();
     santaEl = el;
     if (!document.body.contains(el)) document.body.appendChild(el);
@@ -2052,6 +2114,7 @@
     santaOpenedAt = Date.now();
     void el.offsetWidth;
     el.classList.add('show');
+    document.removeEventListener('keydown', santaKeyHandler);
     document.addEventListener('keydown', santaKeyHandler);
     setTimeout(function () {
       if (!santaEl || santaEl.hidden) return;
@@ -2080,23 +2143,54 @@
   }
 
   /* 다모아에 들어올 때 — 아직 안 읽었으면 봉투를 띄웁니다.
-     소개 창·엄마/아빠 선택 같은 다른 팝업이 떠 있으면 그게 닫힌 뒤에요. */
+     소개 창·엄마/아빠 선택 같은 다른 팝업이 떠 있으면 그게 닫힌 뒤에요.
+     가족 잠금 화면(#gate)이 떠 있는 동안은 재시도를 계속하되 횟수를 쓰지 않습니다. */
   function maybeShowSantaLetter(delay) {
     /* 아이 모드에서만 자동으로 떠요 — 부모님 모드에서는 조용히 */
     if (!S || S.mode === 'parent') return;
     if (santaRead()) return;
     if (santaEl && !santaEl.hidden) return;
+    var gateNow = document.getElementById('gate');
+    if (gateNow && gateNow.hidden === false) {
+      santaBootTries = 0;          /* 잠금 화면 대기는 실패가 아니에요 — 횟수를 돌려놓고 계속 기다립니다 */
+      setTimeout(function () { maybeShowSantaLetter(700); }, 700);
+      return;
+    }
     santaBootTries++;
-    if (santaBootTries > 16) return;
+    if (santaBootTries > 400) return;      /* 넉넉히 — 다른 팝업이 오래 떠 있어도 놓치지 않게 */
     setTimeout(function () {
       if (!S || S.mode === 'parent') return;
       if (santaRead()) return;
       if (santaEl && !santaEl.hidden) return;
+      var gate = document.getElementById('gate');
+      if (gate && gate.hidden === false) {
+        santaBootTries = Math.max(0, santaBootTries - 1);   /* 잠금 화면 대기는 횟수에서 빼 줍니다 */
+        maybeShowSantaLetter(700);
+        return;
+      }
       var busy = document.querySelector('#modalRoot .modal-wrap') || document.querySelector('.bigpop-layer');
       if (busy) { maybeShowSantaLetter(800); return; }
-      if (document.getElementById('gate') && document.getElementById('gate').hidden === false) return;
       santaOpen('env');
     }, delay == null ? 700 : delay);
+  }
+
+  /* 부모님이 다른 기기(폰)에서 '띄우기'를 누르면 공유 상태(santaLetterVer)가 바뀝니다.
+     그걸 이 기기(패드)가 알아채면 아이 모드에서 산타 봉투가 바로 뜨지요. */
+  function santaCheckShared() {
+    var v = santaVer();
+    if (santaSeenVer === null) { santaSeenVer = v; return; }
+    if (v === santaSeenVer) return;
+    santaSeenVer = v;
+    if (!S || S.mode === 'parent') {          /* 부모님 기기: 자동으로 띄우지 않고 설정 화면만 새로 */
+      if (view === 'settings') render({ keepScroll: true });
+      return;
+    }
+    if (!santaWhich()) {                      /* 부모님이 '숨기기'를 눌렀어요 */
+      if (santaEl && !santaEl.hidden) santaClose(false);
+      return;
+    }
+    if (santaEl && !santaEl.hidden) { santaOpen('env'); return; }   /* 이미 떠 있으면 새 편지 봉투로 */
+    maybeShowSantaLetter(400);
   }
 
   function renderHome() {
@@ -4877,6 +4971,11 @@
     var keyId = st.familyId ? (st.familyId.slice(0, 10) + '…' + st.familyId.slice(-4)) : '—';
     var lastSync = st.lastSyncAt ? UI.timeKo(st.lastSyncAt) : '아직 없어요';
     var cfg = Storage.config || {};
+    /* 🎅 산타 편지 지금 상태 — 어느 편지가 떠 있는지 */
+    var sWhich = santaWhich();
+    var sSantaTxt = sWhich
+      ? (santaRead() ? (sWhich + '편 뜸 · 이 기기에서는 이미 읽음') : (sWhich + '편 뜸 · 지금 보임'))
+      : '숨김 · 어느 기기에도 안 떠요';
 
     return '<div class="settings-grid">' +
 
@@ -4906,6 +5005,20 @@
           '<button type="button" class="btn btn-ghost" data-act="lock-device">🔒 이 기기 잠그기 (로그아웃)</button>' +
           (isFb ? '' : '<button type="button" class="btn btn-soft" data-act="fb-retry">☁️ 클라우드 다시 연결</button>') +
         '</div>' +
+      '</div>' +
+
+      '<div class="card span-2 soft-sun">' +
+        cardHead('🎅', '산타 비밀 편지', '민국이 몫 · 패드에도 함께 떠요') +
+        '<p class="help">민국이에게 보내는 산타 할아버지의 비밀 편지예요.<br>' +
+        '<b>띄우기</b>를 누르면 <b>패드(아이 기기)에도 몇 초 안에</b> 화면 가득 봉투가 떠요.<br>' +
+        '읽음은 기기마다 따로 기억해서, 엄마 폰에서 닫아도 패드 봉투는 그대로 남아 있어요.</p>' +
+        '<p class="help" style="margin:10px 0 8px"><b>지금: ' + sSantaTxt + '</b></p>' +
+        '<div class="btn-row" style="align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-act="santa-letter-send" data-which="1">✉️ 1편 띄우기</button>' +
+          '<button type="button" class="btn btn-soft btn-sm" data-act="santa-letter-send" data-which="2">✉️ 2편 띄우기</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="santa-letter-hide">🙈 숨기기</button>' +
+        '</div>' +
+        '<p class="help" style="margin-top:8px">1편은 태권도·수영·수학 잘한 이야기, 2편은 엄마 아빠 말 잘 듣기·비밀 약속·손편지 답장 이야기예요.</p>' +
       '</div>' +
 
       '<div class="card">' +
@@ -4943,21 +5056,6 @@
           '<p class="help">태블릿 메시지를 확인하면 이 이름이 부모님 화면에 보여요.</p>' +
         '</div>' +
         '<button type="button" class="btn btn-soft btn-sm" data-act="alert-test">🔔 알림 미리 듣기</button>' +
-      '</div>' +
-
-      '<div class="card">' +
-        cardHead('🎅', '산타 비밀 편지', '민국이 몫 · 이 기기에서만') +
-        '<p class="help">민국이에게 보내는 산타의 큰 비밀 편지예요. 아직 숨기지 않았으면 다모아를 열 때 화면 가득 봉투가 떠요.<br>' +
-        '숨기면 이 기기에서는 다시 안 떠요. 다시 보여 주려면 아래 버튼을 눌러 주세요.</p>' +
-        '<div class="btn-row" style="align-items:center;gap:10px">' +
-          '<button type="button" class="btn btn-soft btn-sm" data-act="santa-letter-toggle">' +
-            (santaRead() ? '🎅 산타 비밀 편지 띄우기' : '🙈 산타 비밀 편지 숨기기') +
-          '</button>' +
-          '<span class="sl-admin-state' + (santaRead() ? ' off' : '') + '">' +
-            (santaRead() ? '지금은 숨김' : '지금은 보임') +
-          '</span>' +
-        '</div>' +
-        '<p class="help" style="margin-top:8px">태블릿(아이)과 엄마·아빠 폰은 각자 기억해요. 한 기기에서 숨겨도 다른 기기 봉투는 그대로예요.</p>' +
       '</div>' +
 
       ntfyCardHTML() +
@@ -8218,20 +8316,29 @@
     switch (act) {
       case 'goto': setView(el.getAttribute('data-view')); break;
 
-      /* 🎅 산타 비밀 편지 — 부모님 설정에서 띄우기 / 숨기기 */
-      case 'santa-letter-toggle': {
-        if (santaRead()) {
-          /* 지금은 숨김 → 다시 띄우기 (언제나 편지 봉투부터) */
-          santaMarkRead(false);
-          santaOpen('env');
-          render({ keepScroll: true });
-          UI.toast('산타 비밀 편지를 다시 띄웠어요', { emoji: '🎅', kind: 'good', duration: 2200 });
-        } else {
-          /* 지금은 보임 → 숨기기 */
-          santaMarkRead(true);
-          render({ keepScroll: true });
-          UI.toast('산타 비밀 편지를 숨겼어요', { emoji: '🙈', kind: 'good', duration: 2200 });
-        }
+      /* 🎅 산타 비밀 편지 — 부모님 설정에서 1편·2편 띄우기 / 숨기기
+         공유 상태(santaLetterWhich·santaLetterVer)를 저장해 패드(아이 기기)에도 몇 초 안에 뜨게 해요.
+         이 기기(부모님 폰)에서 닫아도 패드의 봉투는 그대로 남습니다. */
+      case 'santa-letter-send': {
+        var sw = parseInt(el.getAttribute('data-which'), 10);
+        sw = (sw === 1) ? 1 : 2;
+        S.santaLetterWhich = sw;
+        S.santaLetterVer = Date.now();
+        save();
+        render({ keepScroll: true });
+        UI.toast('패드(아이 기기)에도 ' + sw + '편 산타 편지를 띄웠어요!', { emoji: '🎅', kind: 'good', duration: 2800 });
+        santaOpen('env');      /* 이 기기에서도 바로 미리 보기 */
+        break;
+      }
+
+      case 'santa-letter-hide': {
+        S.santaLetterWhich = 0;             /* 0 = 어느 기기에도 안 띄움 */
+        S.santaLetterVer = Date.now();
+        save();
+        santaMarkRead(true);
+        if (santaEl && !santaEl.hidden) santaClose(false);
+        render({ keepScroll: true });
+        UI.toast('산타 편지를 숨겼어요 · 패드에서도 안 떠요', { emoji: '🙈', kind: 'good', duration: 2400 });
         break;
       }
 
@@ -8631,6 +8738,7 @@
     render({ keepScroll: true });
     maybeShowBanner();
     checkNewMessages();
+    santaCheckShared();      /* 다른 기기에서 산타 편지를 다시 띄웠는지 */
   }
 
   /* 잠금을 풀었거나 열쇠가 있는 기기에서 대시보드를 엽니다 */
@@ -8640,6 +8748,7 @@
        이 기기나 가족 클라우드에 부모님 모드가 저장돼 있어도 언제나 아이 모드로 시작합니다.
        단, ?role=parent (폰·부모 전용 주소)는 입장 코드를 통과하면 바로 부모님 모드로 열립니다. */
     applyState(res.state);
+    santaSeenVer = santaVer();      /* 이 실행의 기준 버전 */
     if (parentOnly()) {
       /* 폰·부모 전용 주소: 곱셈 문제 없이 바로 부모님 모드.
          누구인지(엄마/아빠)는 저장된 값으로 건너뛰지 않고 열 때마다 팝업으로 묻습니다. */
@@ -8661,6 +8770,7 @@
       /* 같은 브라우저의 다른 탭이 저장한 내용 — 지금 화면의 모드는 그대로 둡니다 */
       applyState(state, { keepMode: true });
       render({ keepScroll: true });
+      santaCheckShared();
     });
     /* ?view=health 처럼 탭으로 바로 열기 */
     try {
@@ -8748,7 +8858,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 108;            /* index.html 의 ?v=108 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 109;            /* index.html 의 ?v=109 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 
