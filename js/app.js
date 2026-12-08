@@ -2765,7 +2765,15 @@
     n = n || noticeObj();
     return !!(String(n.title || '').trim() || noticeSpeechText(n) || (n.items && n.items.length));
   }
-  function noticeItemHTML(it) {
+  function noticeIsNumbered(it) {
+    return /^\s*\d+\s*\./.test(String((it && it.text) || ''));
+  }
+  function noticeItemHTML(it, isSub) {
+    if (isSub) {
+      return '<div class="notice-sub-item">' +
+          '<span class="notice-sub-text">' + esc(it.text) + '</span>' +
+        '</div>';
+    }
     var imp = !!it.important;
     return '<button type="button" class="notice-item' + (imp ? ' imp' : '') + (it.done ? ' done' : '') + '"' +
         ' data-act="notice-check" data-id="' + esc(it.id) + '" aria-pressed="' + (it.done ? 'true' : 'false') + '">' +
@@ -2778,7 +2786,6 @@
     var n = noticeObj();
     var items = n.items || [];
     var isParent = S.mode === 'parent';
-    var done = items.filter(function (i) { return i.done; }).length;
     var sub = n.date ? UI.dateKo(n.date) : '서울언주초 1학년 3반';
     var head = cardHead('🏫', '민국이 알림장', sub,
       isParent ? '<button type="button" class="link-btn" data-act="edit-notice">✏️ 알림장 고치기</button>' : '');
@@ -2795,6 +2802,9 @@
     var speech = noticeSpeechText(n);
     var impItems = items.filter(function (it) { return it.important; });
     var restItems = items.filter(function (it) { return !it.important; });
+    var hasNumbered = restItems.some(noticeIsNumbered);
+    var checkableItems = impItems.concat(hasNumbered ? restItems.filter(noticeIsNumbered) : restItems);
+    var done = checkableItems.filter(function (i) { return i.done; }).length;
     var impDone = impItems.filter(function (it) { return it.done; }).length;
     /* 노란 칸(speech)이 있으면 제목은 카드 머리 둘째 줄로 올려 날짜 줄과 겹치지 않게 합니다
        — 같은 날짜를 두 번 쓰지 않고, 그만큼 꼭 할 거에 높이를 씁니다 */
@@ -2811,18 +2821,18 @@
         '</div>' : '') +
       '<div class="notice-list">' +
         (impItems.length
-          ? '<div class="nt-group imp">' + impItems.map(noticeItemHTML).join('') + '</div>'
+          ? '<div class="nt-group imp">' + impItems.map(function (it) { return noticeItemHTML(it, false); }).join('') + '</div>'
           : '') +
         (restItems.length
           ? '<div class="nt-group rest' + (impItems.length ? ' after-imp' : '') + '">' +
-              restItems.map(noticeItemHTML).join('') +
+              restItems.map(function (it) { return noticeItemHTML(it, hasNumbered && !noticeIsNumbered(it)); }).join('') +
             '</div>'
           : '') +
       '</div>' +
       '<div class="notice-foot">' +
-        '<span class="hint">' + (items.length
+        '<span class="hint">' + (checkableItems.length
           ? (impItems.length ? '<b class="imp-count">🔥 꼭 할 거 ' + impDone + '/' + impItems.length + '</b>' : '') +
-            (impItems.length ? ' · ' : '') + done + '/' + items.length + '개 챙겼어요'
+            (impItems.length ? ' · ' : '') + done + '/' + checkableItems.length + '개 챙겼어요'
           : '') + '</span>' +
         (n.updatedAt ? '<span class="hint">' + UI.ago(n.updatedAt) + '에 적었어요</span>' : '') +
       '</div>' +
@@ -7601,7 +7611,7 @@
       '</div>';
   }
   /* ---------- 🏡 포켓몬 마을 ----------
-     최종 진화한(도감에 등록한) 포켓몬만 초원에서 아장아장 걸어 다녀요.
+     도감에 모은 포켓몬이 초원에서 아장아장 걸어 다녀요.
      · 도감 번호에서 뽑은 값(속도·폭·높이·통통 높이·방향)으로 한 마리도 같은 움직임이 없어요.
      · 걷기(좌우 이동)·방향 반전·통통 튀기를 CSS 애니메이션만으로 굴러가게 합니다. */
   /* 마을에 세울 수 있는 최대 마릿수 (초원이 너무 빽빽해지지 않게) */
@@ -7612,7 +7622,7 @@
     var out = [];
     (p.dex || []).forEach(function (id) {
       var sp = PK.species[id];
-      if (sp && sp.final && out.indexOf(id) < 0) out.push(id);
+      if (sp && out.indexOf(id) < 0) out.push(id);
     });
     return out;
   }
@@ -7701,7 +7711,7 @@
         ? list.map(pkVilleMonHTML).join('')
         : '<div class="ville-empty"><span class="ve-ico" aria-hidden="true">🌱</span>' +
             '<b>첫 포켓몬을 다 키우면 마을에 놀러 와요!</b>' +
-            '<small>최종 진화한 포켓몬이 이 초원에서 아장아장 걸어 다녀요</small></div>') +
+            '<small>도감에 모은 포켓몬이 이 초원에서 아장아장 걸어 다녀요</small></div>') +
     '</div>';
   }
   function pkVillePaneHTML(k) {
@@ -7957,9 +7967,9 @@
           '</div>';
         }).join('') +
       '</div>' +
-      /* 카드 아래 🏡 포켓몬 마을 — 다 키운 포켓몬이 초원에서 놀아요 (아이마다 따로) */
+      /* 카드 아래 🏡 포켓몬 마을 — 도감에 모은 포켓몬이 초원에서 놀아요 (아이마다 따로) */
       '<div class="card pk-village">' +
-        cardHead('🏡', '포켓몬 마을', '최종 진화된 포켓몬만 놀러 올 수 있어요 · 최대 ' + PK_VILLE_MAX + '마리') +
+        cardHead('🏡', '포켓몬 마을', '도감에 모은 포켓몬이 놀러 와요 · 최대 ' + PK_VILLE_MAX + '마리') +
         '<div class="ville-duo">' + D.children.map(pkVillePaneHTML).join('') + '</div>' +
       '</div>' +
       /* 📦 도감 상자 — 모은 포켓몬을 30마리씩 상자에 담아 둡니다 */
@@ -8858,7 +8868,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 109;            /* index.html 의 ?v=109 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 110;            /* index.html 의 ?v=110 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 
