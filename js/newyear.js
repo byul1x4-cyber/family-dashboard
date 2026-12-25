@@ -1,5 +1,5 @@
 /* =========================================================
-   우리집 다모아 · 🌅 2027 새해 테마 장식 (js/newyear.js)
+   우리집 다모아 · 🌅 2027 새해 테마 장식 (js/newyear.js, v=112)
    ---------------------------------------------------------
    newyear.css 와 짝을 이루는 '장식 전용' 스크립트입니다.
    · 테마가 'newyear' 일 때만 켜집니다 (theme.js 가 data-theme 을 정합니다).
@@ -7,8 +7,8 @@
    · 앱의 저장값·모드·별 계산은 절대 건드리지 않습니다.
      (DOM 에 장식만 얹고, 다시 그려지면 스스로 다시 얹습니다)
    · 하는 일
-     1) 헤더 위 띠 — 해오름 반원 + 금빛 별 + 수평선 (.ny-dawn)
-     2) 탭 아래 '2027 새해 · 새해 복 많이 받으세요!' 금빛 리본 (.nyribbon) + 복주머니
+     1) 헤더 위 띠 — 해오름 반원 + 부드러운 구름 + 골드 반짝이 (.ny-dawn)
+     2) 탭 아래 '2027 새해 · 새해 복 많이 받으세요!' 리본 (.nyribbon) + 복주머니
    ========================================================= */
 (function () {
   'use strict';
@@ -31,13 +31,13 @@
     '<svg class="nd-sun" viewBox="0 0 72 34" aria-hidden="true">' +
       '<defs>' +
         '<radialGradient id="ndSunG" cx="50%" cy="100%" r="72%">' +
-          '<stop offset="0" stop-color="#FFF4C8"/>' +
-          '<stop offset=".55" stop-color="#FFD47E"/>' +
-          '<stop offset="1" stop-color="#F0A64B"/>' +
+          '<stop offset="0" stop-color="#FFE9A6"/>' +
+          '<stop offset=".55" stop-color="#FFB65A"/>' +
+          '<stop offset="1" stop-color="#F08238"/>' +
         '</radialGradient>' +
         '<linearGradient id="ndRayG" x1="0" y1="1" x2="0" y2="0">' +
-          '<stop offset="0" stop-color="#FFD98A" stop-opacity=".8"/>' +
-          '<stop offset="1" stop-color="#FFD98A" stop-opacity="0"/>' +
+          '<stop offset="0" stop-color="#FFC676" stop-opacity=".9"/>' +
+          '<stop offset="1" stop-color="#FFC676" stop-opacity="0"/>' +
         '</linearGradient>' +
       '</defs>' +
       '<g stroke="url(#ndRayG)" stroke-linecap="round" fill="none">' +
@@ -48,7 +48,7 @@
         '<path d="M59 30 L67 19" stroke-width="1.1"/>' +
       '</g>' +
       '<path d="M18 32 A18 18 0 0 1 54 32 Z" fill="url(#ndSunG)"/>' +
-      '<path d="M18 32 A18 18 0 0 1 54 32" fill="none" stroke="#FFF6DA" stroke-width="1.3" opacity=".85"/>' +
+      '<path d="M18 32 A18 18 0 0 1 54 32" fill="none" stroke="#FFF7E0" stroke-width="1.3" opacity=".9"/>' +
     '</svg>';
 
   /* 복주머니 — 금빛 띠를 두른 붉은 주머니 */
@@ -83,7 +83,9 @@
       stars += '<i class="nd-star" style="left:' + left.toFixed(1) + '%;top:' + top + 'px;font-size:' + size + 'px;'
         + '--op:' + op + ';animation-duration:' + dur + 's;animation-delay:' + delay + 's">' + glyph + '</i>';
     }
-    box.innerHTML = '<span class="nd-horizon"></span>' + SUN + stars;
+    box.innerHTML = '<span class="nd-horizon"></span>' +
+      '<span class="nd-cloud nd-c1"></span><span class="nd-cloud nd-c2"></span>' +
+      SUN + stars;
     host.insertBefore(box, host.firstChild);
   }
 

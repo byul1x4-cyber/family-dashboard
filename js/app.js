@@ -2274,7 +2274,7 @@
               '<span class="wx-h-art" aria-hidden="true">' + wxEmoji(w.kind, true, new Date().getHours()) + '</span>' +
               '<b class="wx-h-temp">' + val(w.temp) + '<small>°</small></b>' +
               '<span class="wx-h-txt"><b>' + esc(w.label || '') + '</b>' +
-                '<small>최저 ' + val(w.tmin, '°') + ' · 최고 ' + val(w.tmax, '°') + '</small></span>' +
+                '<small><span>최저 ' + val(w.tmin, '°') + ' ·</span> <span>최고 ' + val(w.tmax, '°') + '</span></small></span>' +
             '</span>' +
             (hours.length
               ? '<span class="wx-h-hours">' + hours.map(function (h) {
@@ -8888,7 +8888,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 111;            /* index.html 의 ?v=111 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 112;            /* index.html 의 ?v=112 와 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 

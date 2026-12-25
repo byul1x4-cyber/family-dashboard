@@ -1,26 +1,34 @@
 /* =========================================================
-   우리집 다모아 · 🌅 2027 새해 테마 (newyear.css, v=111)
+   우리집 다모아 · 🌅 2027 새해 테마 (newyear.css, v=112)
    ---------------------------------------------------------
-   테마: '황금빛 새해 일출'
+   테마: '새해 아침 햇살' — 밝고 화사한 새해 일출
    · 기존 styles.css / fun.css 는 건드리지 않고 이 한 장만 덧입힙니다.
-   · 헤더 = 따뜻한 남색 밤하늘 + 금빛 해오름, 본문 = 아이보리·연피치 + 부드러운 골드
+   · 헤더 = 맑은 하늘 → 따뜻한 살구빛 일출 그라디언트, 본문 = 아이보리·연피치 + 부드러운 골드
+   · 헤더 위 글씨(시계·제목)는 진한 따뜻한 갈색(--ny-header-ink)으로 또렷하게
+   · 해오름은 코랄·앰버 골드 태양빛, 구름·반짝이는 화이트·골드 포인트
    · 2026-12-26 00:00(KST)부터 theme.js 가 christmas2.css 대신 이 파일을 켭니다.
      (?theme=newyear 로 미리보기, ?theme=xmas 로 크리스마스 미리보기)
-   · 글씨는 카드 안에서만 쓰이므로 잉크색을 그대로 두어 가독성을 지킵니다.
    ========================================================= */
 
 :root {
-  /* 따뜻한 남색 밤하늘 */
-  --ny-night-0: #171C3B;
-  --ny-night-1: #1F2649;
-  --ny-night-2: #2A3260;
-  --ny-night-3: #3A3E72;
+  /* 맑은 새해 아침 하늘 */
+  --ny-sky-0: #E8F3FF;
+  --ny-sky-1: #F2F7FB;
+  --ny-sky-2: #FFF4E0;
+  --ny-sky-3: #FFDDB4;
 
-  /* 부드러운 골드 · 해오름 */
+  /* 부드러운 골드 · 햇살 */
   --ny-gold: #F2C66A;
   --ny-gold-deep: #B9862B;
-  --ny-gold-soft: #FFF3D2;
+  --ny-gold-soft: #FFF6DE;
   --ny-amber: #F0A64B;
+  --ny-sun: #FF9E45;
+  --ny-sun-deep: #EE7A3C;
+
+  /* 헤더 위 글씨 — 밝은 하늘에서도 또렷한 따뜻한 갈색 */
+  --ny-header-ink: #3A2C1E;
+  --ny-header-ink-2: #4B3520;
+  --ny-header-sub: #806647;
 
   /* 연피치 · 따뜻한 산호 */
   --ny-peach: #FFE3C6;
@@ -44,36 +52,37 @@
 }
 
 /* ---------------------------------------------------------
-   ① 여명 배경 — 위쪽 노을빛이 부드럽게 번지는 아이보리
+   ① 아침 배경 — 밝은 햇살이 부드럽게 번지는 아이보리
    --------------------------------------------------------- */
 body {
   background:
-    radial-gradient(1100px 520px at 50% -12%, rgba(255, 194, 112, .52) 0%, rgba(255, 194, 112, 0) 62%),
-    radial-gradient(760px 420px at 98% 2%, rgba(255, 150, 112, .20) 0%, rgba(255, 150, 112, 0) 56%),
-    radial-gradient(720px 440px at 2% 18%, rgba(255, 232, 186, .5) 0%, rgba(255, 232, 186, 0) 58%),
-    linear-gradient(180deg, #F9E3C2 0%, #FDF0DB 16%, #FFFAF0 44%, #FFF8EC 76%, #FCEED6 100%);
+    radial-gradient(1100px 520px at 50% -12%, rgba(255, 214, 148, .40) 0%, rgba(255, 214, 148, 0) 62%),
+    radial-gradient(760px 420px at 98% 2%, rgba(255, 184, 140, .16) 0%, rgba(255, 184, 140, 0) 56%),
+    radial-gradient(720px 440px at 2% 18%, rgba(255, 240, 204, .55) 0%, rgba(255, 240, 204, 0) 58%),
+    linear-gradient(180deg, #FFF4E0 0%, #FFF9EE 20%, #FFFDF8 46%, #FFFBF3 76%, #FFF5E4 100%);
   background-attachment: fixed;
   color: var(--ny-ink);
 }
 
 /* ---------------------------------------------------------
-   ② 헤더 — 따뜻한 남색 밤하늘 + 금빛 해오름 + 별
+   ② 헤더 — 맑은 새해 아침 하늘 + 살구빛 일출 + 구름·반짝이
    --------------------------------------------------------- */
 .topstack {
   position: sticky;
   top: 6px;
   z-index: 40;
   background:
-    radial-gradient(120% 110% at 50% 118%, rgba(255, 186, 104, .40) 0%, rgba(255, 186, 104, 0) 60%),
-    radial-gradient(60% 70% at 86% -12%, rgba(255, 224, 170, .16) 0%, rgba(255, 224, 170, 0) 70%),
-    linear-gradient(180deg, #1B2143 0%, #252D58 44%, #353768 78%, #4A3E64 100%);
-  border: 2px solid rgba(242, 198, 106, .58);
+    radial-gradient(130% 120% at 50% 122%, rgba(255, 178, 96, .44) 0%, rgba(255, 178, 96, 0) 62%),
+    radial-gradient(46% 70% at 4% 4%, rgba(255, 255, 255, .90) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(42% 66% at 96% 2%, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #E8F3FF 0%, #F2F7FB 16%, #FFF4E0 42%, #FFE8C8 76%, #FFDDB4 100%);
+  border: 2px solid #F9D9A4;
   border-radius: 26px;
   box-shadow:
-    0 16px 34px rgba(22, 20, 46, .42),
-    0 2px 0 rgba(255, 255, 255, .06) inset,
-    0 0 0 5px rgba(255, 255, 255, .04) inset,
-    0 0 40px rgba(255, 196, 110, .12) inset;
+    0 14px 30px rgba(150, 100, 40, .20),
+    0 2px 0 rgba(255, 255, 255, .90) inset,
+    0 0 0 5px rgba(255, 255, 255, .35) inset,
+    0 -12px 26px rgba(255, 255, 255, .25) inset;
   padding: 30px 12px 11px;
   margin: 0 0 10px;
   overflow: hidden;
@@ -98,12 +107,12 @@ body {
   height: 2px;
   border-radius: 2px;
   background: linear-gradient(90deg,
-    rgba(242, 198, 106, 0) 0%,
-    rgba(242, 198, 106, .55) 16%,
-    rgba(255, 226, 154, .95) 50%,
-    rgba(242, 198, 106, .55) 84%,
-    rgba(242, 198, 106, 0) 100%);
-  box-shadow: 0 0 10px rgba(255, 206, 120, .5);
+    rgba(245, 178, 90, 0) 0%,
+    rgba(245, 178, 90, .55) 16%,
+    rgba(255, 190, 110, .95) 50%,
+    rgba(245, 178, 90, .55) 84%,
+    rgba(245, 178, 90, 0) 100%);
+  box-shadow: 0 0 10px rgba(255, 180, 100, .45);
 }
 .ny-dawn .nd-sun {
   position: absolute;
@@ -113,15 +122,36 @@ body {
   height: 24px;
   transform: translateX(-50%);
   overflow: visible;
-  filter: drop-shadow(0 0 8px rgba(255, 198, 104, .65));
+  filter: drop-shadow(0 0 8px rgba(255, 160, 80, .55));
 }
+/* 부드러운 화이트 구름 — 밝은 하늘 위에 옅게 떠 있는 포인트 */
+.ny-dawn .nd-cloud {
+  position: absolute;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 6px rgba(170, 140, 100, .16);
+}
+.ny-dawn .nd-cloud::before,
+.ny-dawn .nd-cloud::after {
+  content: "";
+  position: absolute;
+  background: inherit;
+  border-radius: 50%;
+}
+.ny-dawn .nd-cloud.nd-c1 { left: 9%; top: 15px; width: 54px; }
+.ny-dawn .nd-cloud.nd-c1::before { width: 19px; height: 19px; left: 9px; top: -9px; }
+.ny-dawn .nd-cloud.nd-c1::after { width: 13px; height: 13px; left: 29px; top: -6px; }
+.ny-dawn .nd-cloud.nd-c2 { right: 8%; top: 12px; width: 46px; opacity: .9; }
+.ny-dawn .nd-cloud.nd-c2::before { width: 16px; height: 16px; left: 8px; top: -8px; }
+.ny-dawn .nd-cloud.nd-c2::after { width: 11px; height: 11px; left: 25px; top: -5px; }
 .ny-dawn .nd-star {
   position: absolute;
   line-height: 1;
   font-style: normal;
-  color: #FFE2A4;
+  color: #F3A63C;
   opacity: var(--op, .6);
-  text-shadow: 0 0 6px rgba(255, 214, 140, .55);
+  text-shadow: 0 0 5px rgba(255, 255, 255, .9), 0 0 8px rgba(255, 196, 110, .5);
   animation: nyTwinkle 5s ease-in-out infinite;
 }
 @keyframes nyTwinkle {
@@ -140,11 +170,11 @@ body {
   padding: 5px 10px 6px;
   border-radius: 999px;
   background:
-    linear-gradient(90deg, rgba(255, 255, 255, .4) 0%, rgba(255, 255, 255, 0) 16%, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, .4) 100%),
-    linear-gradient(180deg, #FFF6DB 0%, #F8DE9C 58%, #ECC471 100%);
-  border: 2px solid #FFF8E4;
-  box-shadow: 0 6px 16px rgba(40, 24, 8, .38), 0 0 0 3px rgba(255, 255, 255, .22) inset;
-  color: #4B340E;
+    linear-gradient(90deg, rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, 0) 14%, rgba(255, 255, 255, 0) 86%, rgba(255, 255, 255, .95) 100%),
+    linear-gradient(180deg, #FFFFFF 0%, #FFF7E4 56%, #FFE8BE 100%);
+  border: 2px solid #F9D99F;
+  box-shadow: 0 4px 12px rgba(170, 110, 30, .18), 0 0 0 3px rgba(255, 255, 255, .6) inset;
+  color: #7A4A14;
   font-family: var(--font-round);
   font-weight: 400;
   letter-spacing: .2px;
@@ -158,11 +188,11 @@ body {
   font-family: var(--font);
   font-size: 11.5px;
   font-weight: 900;
-  color: #FFF2CE;
-  background: linear-gradient(180deg, #3D4780, #232A52);
+  color: #FFFBF0;
+  background: linear-gradient(180deg, #F59455, #E06B3A);
   border-radius: 999px;
   padding: 2px 8px 3px;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 2px 6px rgba(200, 100, 50, .25);
   letter-spacing: 0;
 }
 .nyribbon .nr-pouch {
@@ -181,78 +211,87 @@ body {
   .nyribbon .nr-pouch { width: 13px; height: 15px; }
 }
 
-/* 브랜드 — 금테 메달 + 🌅 */
+/* 브랜드 — 금빛 메달 + 🌅 */
 .brand-mark {
   font-size: 0;
-  background: radial-gradient(circle at 38% 30%, #FFF6D8, #F2C66A 62%, #C08A16 100%);
-  border: 2px solid #FFF7DE;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, .22), 0 6px 14px rgba(0, 0, 0, .38), 0 0 18px rgba(255, 205, 100, .45);
+  background: radial-gradient(circle at 38% 30%, #FFF8DC, #FFD37A 58%, #F09A3E 100%);
+  border: 2px solid #FFFBF0;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .6), 0 4px 10px rgba(190, 130, 50, .32), 0 0 14px rgba(255, 190, 100, .45);
 }
 .brand-mark::before {
   content: "🌅";
   font-size: 21px;
   line-height: 1;
 }
-.brand-text h1 { color: #FFF6DE; text-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
-.brand-text h1::first-letter { color: #FFD47E; }
-.brand-text p { color: #D6D2E4; }
+.brand-text h1 { color: #3A2C1E; text-shadow: 0 1px 0 rgba(255, 255, 255, .85); }
+.brand-text h1::first-letter { color: #D9743B; }
+.brand-text p { color: #806647; }
 
 /* 탭 — 아이보리 알약, 활성 탭은 금빛 */
 .tab {
-  background: rgba(255, 251, 242, .94);
-  border: 2px solid #EBD9B8;
+  background: rgba(255, 253, 247, .92);
+  border: 2px solid #F0D9AE;
   color: #5C4A36;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, .18);
+  box-shadow: 0 2px 4px rgba(160, 110, 50, .14);
 }
-.tab:hover { background: #FFFEF9; color: var(--ny-ink); }
+.tab:hover { background: #FFFFFF; color: var(--ny-header-ink); }
 .tab.active {
-  background: linear-gradient(160deg, #FFF0C2, #F2C55D 78%);
-  border-color: #FFF6D8;
+  background: linear-gradient(160deg, #FFE9A8, #F6C45A 78%);
+  border-color: #FFF7DE;
   color: #5A3E08;
-  box-shadow: 0 0 0 2px rgba(255, 246, 216, .35), 0 8px 18px rgba(242, 198, 106, .38);
+  box-shadow: 0 0 0 2px rgba(255, 250, 232, .6), 0 6px 14px rgba(226, 158, 60, .34);
 }
-.tab.has-dot::after { background: var(--ny-coral); box-shadow: 0 0 6px rgba(229, 121, 90, .8); }
+.tab.has-dot::after { background: var(--ny-coral); box-shadow: 0 0 5px rgba(229, 121, 90, .7); }
 
 /* 모드 스위치 · 그만! · 한마디 · 정리 */
-.mode-switch { background: rgba(12, 16, 40, .5); box-shadow: 0 0 0 1.5px rgba(242, 198, 106, .35) inset; }
-.mode-btn { color: #E3DDCE; }
-.mode-btn.active { background: linear-gradient(160deg, #FFF8E4, #F7E1AC); color: #2E3260; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
-.mode-btn.active[data-mode="child"] { color: #2E3260; }
-.stop-timer, .banner-btn {
-  background: linear-gradient(160deg, #FFF4EC, #FFDFCB);
-  border: 2px solid #F6BCA2;
-  color: #A8401F;
+.mode-switch { background: rgba(255, 255, 255, .72); border: 1px solid #F1D9B0; box-shadow: 0 1px 4px rgba(160, 110, 50, .14), 0 0 0 1.5px rgba(255, 255, 255, .7) inset; }
+.mode-btn { color: #6B5335; }
+.mode-btn.active { background: linear-gradient(160deg, #FFFFFF, #FFEDC2); color: #3A2C1E; box-shadow: 0 2px 7px rgba(170, 110, 30, .25), 0 0 0 1.5px #F2D59C inset; }
+.mode-btn.active[data-mode="child"] { color: #1F6A49; }
+.mode-btn.active[data-mode="parent"] { color: #5B4390; }
+.stop-timer {
+  background: linear-gradient(160deg, #FFFFFF, #FFE6D6);
+  border: 2px solid #F7C4AA;
+  color: #B0492A;
+  box-shadow: 0 3px 8px rgba(190, 110, 70, .16);
+}
+.banner-btn {
+  background: linear-gradient(160deg, #FFFFFF, #FFE4EE);
+  border: 2px solid #F8C6D8;
+  color: #A63A63;
+  box-shadow: 0 3px 8px rgba(190, 100, 130, .14);
 }
 .stop-timer.running { background: #FBD0C2; }
 .topstack .qb-btn {
-  background: linear-gradient(160deg, #FFFBEC, #F7E5B8);
-  border: 2px solid #EBCF88;
+  background: linear-gradient(160deg, #FFFFFF, #FFF0CC);
+  border: 2px solid #EFD08A;
   color: #5B410C;
+  box-shadow: 0 3px 8px rgba(180, 130, 40, .16);
 }
 
-/* 헤더 시계 — 남색 위에서 밝은 크림·금빛 숫자 */
-.topstack .clock-time { color: #FFE6A8; text-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
-.topstack .clock-date { color: #EAE3CE; }
+/* 헤더 시계 — 밝은 하늘 위에서도 또렷한 진한 따뜻한 갈색 숫자 */
+.topstack .clock-time { color: #3A2C1E; text-shadow: 0 1px 0 rgba(255, 255, 255, .85); }
+.topstack .clock-date { color: #806647; }
 .topstack .clock::before { filter: saturate(1.05); }
-.tabrow .clock.mini .clock-time { color: #FFE6A8; text-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
-/* 큰 시계(패드) — fun.css 의 진한 갈색 숫자를 크림·금빛으로 올립니다 */
+.tabrow .clock.mini .clock-time { color: #3A2C1E; text-shadow: 0 1px 0 rgba(255, 255, 255, .85); }
+/* 큰 시계(패드) — 진한 갈색 숫자 + 따뜻한 코랄빛 오전/오후 */
 .hero .clock.big .clock-time,
 .hero .clock.big .ct-ampm {
-  color: #F7D98E;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+  color: #B4622A;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8);
 }
 .hero .clock.big .ct-num {
-  color: #FFF3D0;
-  text-shadow: 0 3px 12px rgba(0, 0, 0, .6), 0 0 26px rgba(255, 214, 120, .3);
+  color: #33261C;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .9);
 }
 .hero .clock.big .clock-date {
-  color: #EFE6C6;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, .5);
+  color: #806647;
+  text-shadow: none;
 }
-body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
-.hero-brand { color: #F1EBDB; }
-.hero-brand b { color: #FFF3D8; }
-.hero-brand .pb-ico { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .4)); }
+body.on-home .hero { border-top-color: rgba(214, 160, 90, .45) !important; }
+.hero-brand { color: #806647; }
+.hero-brand b { color: #3A2C1E; }
+.hero-brand .pb-ico { filter: drop-shadow(0 2px 3px rgba(180, 120, 60, .25)); }
 
 /* 날씨 카드 — 따뜻한 아이보리 */
 .wx-hero {
@@ -260,12 +299,24 @@ body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
     radial-gradient(120% 90% at 50% -20%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
     linear-gradient(160deg, #FFFBF2, #FFF3E0 74%, #FFEBD2);
   border: 2px solid #F2DCB4;
-  box-shadow: 0 8px 20px rgba(50, 34, 10, .22), 0 0 0 3px rgba(255, 255, 255, .5) inset;
+  box-shadow: 0 8px 20px rgba(150, 100, 40, .16), 0 0 0 3px rgba(255, 255, 255, .5) inset;
 }
 .wx-hero .wx-h-temp { color: #2F3A63; }
 .wx-hero .wx-h-txt b { color: #3B2F26; }
+.wx-hero .wx-h-txt small { color: #8A6A4A; }
 .wx-dust-col.good { background: linear-gradient(160deg, #E7F3FA, #CFE6F2); color: #21607D; }
 .wx-dust-col.normal { background: linear-gradient(160deg, #E6F5EC, #CFE9D9); color: #12603F; }
+
+/* 날씨 최저/최고 줄 — 오른쪽 시간대 칸과 겹치지 않게 줄바꿈 */
+.wx-h-txt small {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  row-gap: 0;
+  white-space: normal;
+  line-height: 1.18;
+}
+.wx-h-txt small > span { white-space: nowrap; }
 
 /* ---------------------------------------------------------
    ③ 카드 — 아이보리 종이 + 부드러운 금테
@@ -326,12 +377,12 @@ body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
 .mini-day.outside { color: #CDBCA4; background: #FFFEFB; }
 .mini-day.has-ev { background: #FFF4DA; border-color: #EBD198; }
 .mini-day.today {
-  background: linear-gradient(160deg, #3D4780, #20284E);
-  border-color: var(--ny-gold);
-  color: #FFF4D2;
-  box-shadow: 0 6px 14px rgba(26, 28, 66, .34), 0 0 0 2px rgba(255, 255, 255, .28) inset;
+  background: linear-gradient(160deg, #FFE9A8, #FFC75E);
+  border-color: #F5B14A;
+  color: #6B3D05;
+  box-shadow: 0 4px 10px rgba(230, 160, 60, .35), 0 0 0 2px rgba(255, 255, 255, .55) inset;
 }
-.mini-day.today .mini-dot { background: #FFDF9A; }
+.mini-day.today .mini-dot { background: #C9542E; }
 .mini-dot { background: #3E9A6E; }
 .mini-dot.mint { background: #3E9A6E; }
 .mini-dot.coral { background: var(--ny-coral); }
@@ -426,9 +477,9 @@ body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
    ⑨ 버튼 · 토스트 · 잠금 안내
    --------------------------------------------------------- */
 .btn-primary {
-  background: linear-gradient(155deg, #3D4780, #232A52);
-  color: #FFF4D8;
-  box-shadow: 0 8px 18px rgba(30, 34, 76, .36), 0 0 0 2px rgba(255, 255, 255, .12) inset;
+  background: linear-gradient(155deg, #8A5A22, #5F3C12);
+  color: #FFF9EA;
+  box-shadow: 0 8px 18px rgba(110, 70, 20, .28), 0 0 0 2px rgba(255, 255, 255, .16) inset;
 }
 .btn-sun {
   background: linear-gradient(155deg, #F8D98A, #E6B45A);
@@ -461,9 +512,9 @@ body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
     border-radius: 50%;
     font-size: 15px;
     line-height: 1;
-    background: radial-gradient(circle at 38% 30%, #FFF6D8, #F2C66A 62%, #C08A16 100%);
-    border: 1.5px solid #FFF7DE;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, .18), 0 4px 10px rgba(0, 0, 0, .35), 0 0 16px rgba(255, 205, 100, .4);
+    background: radial-gradient(circle at 38% 30%, #FFF8DC, #FFD37A 58%, #F09A3E 100%);
+    border: 1.5px solid #FFFBF0;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .45), 0 4px 10px rgba(190, 130, 50, .3), 0 0 14px rgba(255, 190, 100, .4);
     margin-right: 0;
   }
 }
@@ -471,15 +522,15 @@ body.on-home .hero { border-top-color: rgba(242, 198, 106, .34) !important; }
 /* 큰 달력 */
 .cal-day { background: #FFFDF8; border-color: #F1E2C8; }
 .cal-day:hover { background: #FFF6E2; }
-.cal-day.today { border-color: #3D4780; background: #F1F1FA; }
-.cal-day.today .cal-num { color: #232A52; }
+.cal-day.today { border-color: #F0A93B; background: #FFF6DE; }
+.cal-day.today .cal-num { color: #8A4E0C; }
 .cal-day.selected {
-  background: linear-gradient(160deg, #3D4780, #20284E);
-  border-color: var(--ny-gold);
-  color: #FFF4D2;
-  box-shadow: 0 6px 14px rgba(26, 28, 66, .3);
+  background: linear-gradient(160deg, #FFE9A8, #FFC75E);
+  border-color: #F5B14A;
+  color: #6B3D05;
+  box-shadow: 0 4px 10px rgba(230, 160, 60, .32);
 }
-.cal-day.selected .cal-num { color: #FFF4D2; }
+.cal-day.selected .cal-num { color: #6B3D05; }
 
 /* =========================================================
    ⑩ ⚡ 포켓몬 — 여명 비치는 새해 카드

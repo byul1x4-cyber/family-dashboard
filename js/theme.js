@@ -1,5 +1,5 @@
 /* =========================================================
-   우리집 다모아 · 테마 결정 도우미 (js/theme.js, v=111)
+   우리집 다모아 · 테마 결정 도우미 (js/theme.js, v=112)
    ---------------------------------------------------------
    · 2026-12-25(금)까지는 🎄 크리스마스 테마(christmas2.css),
      2026-12-26 00:00(KST)부터 🌅 2027 새해 테마(newyear.css)가 자동으로 켜집니다.
@@ -15,7 +15,7 @@
   /* KST 는 서머타임이 없어 UTC+9 로 고정입니다.
      2026-12-26 00:00:00 KST = 2026-12-25 15:00:00 UTC */
   var NEWYEAR_START_MS = Date.UTC(2026, 11, 25, 15, 0, 0);
-  var THEME_COLOR = { xmas: '#07291F', newyear: '#FBEFD9' };
+  var THEME_COLOR = { xmas: '#07291F', newyear: '#FFF1DA' };
   var THEMES = ['xmas', 'newyear'];
 
   function normalizeTheme(v) {
