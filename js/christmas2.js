@@ -13,6 +13,10 @@
    ========================================================= */
 (function () {
   'use strict';
+  /* 🌅 2027 새해 테마(또는 ?theme=newyear 미리보기)에서는 크리스마스 장식
+     (눈 내림·전구 가랜드·메리 크리스마스 리본·산타 모자·눈 마을)을 켜지 않아요. */
+  var T = window.DamoaTheme;
+  if (T && T.isNewyear && T.isNewyear()) return;
   if (window.__xmas2) return;
   window.__xmas2 = true;
 

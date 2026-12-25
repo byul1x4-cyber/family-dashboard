@@ -1863,6 +1863,12 @@
        기기별 '읽음'은 그 기기의 localStorage 한 칸에만 남깁니다. */
   var SANTA_KEY = 'damoa_santa_letter_2026_read';   /* 이 기기가 마지막으로 읽고 숨긴 편지 버전 */
   var santaEl = null;
+
+  /* 🌅 2027 새해 테마(v=111, KST 2026-12-26 00:00부터)에서는 2026년 크리스마스 전용인
+     산타 비밀 편지를 띄우지 않아요. (theme.js 가 정한 data-theme 기준 · ?theme=xmas 미리보기에서는 켜짐) */
+  function santaThemeOn() {
+    return !(window.DamoaTheme && window.DamoaTheme.isNewyear && window.DamoaTheme.isNewyear());
+  }
   var santaBootTries = 0;
   var santaOpenedAt = 0;
   var santaSeenVer = null;                          /* 이 실행에서 마지막으로 본 공유 버전 */
@@ -2147,6 +2153,7 @@
      가족 잠금 화면(#gate)이 떠 있는 동안은 재시도를 계속하되 횟수를 쓰지 않습니다. */
   function maybeShowSantaLetter(delay) {
     /* 아이 모드에서만 자동으로 떠요 — 부모님 모드에서는 조용히 */
+    if (!santaThemeOn()) return;            /* 🌅 2027 새해 테마에서는 산타 편지가 뜨지 않아요 */
     if (!S || S.mode === 'parent') return;
     if (santaRead()) return;
     if (santaEl && !santaEl.hidden) return;
@@ -2177,6 +2184,7 @@
   /* 부모님이 다른 기기(폰)에서 '띄우기'를 누르면 공유 상태(santaLetterVer)가 바뀝니다.
      그걸 이 기기(패드)가 알아채면 아이 모드에서 산타 봉투가 바로 뜨지요. */
   function santaCheckShared() {
+    if (!santaThemeOn()) return;            /* 🌅 2027 새해 테마에서는 산타 편지가 뜨지 않아요 */
     var v = santaVer();
     if (santaSeenVer === null) { santaSeenVer = v; return; }
     if (v === santaSeenVer) return;
@@ -5017,6 +5025,7 @@
         '</div>' +
       '</div>' +
 
+      (santaThemeOn() ?
       '<div class="card span-2 soft-sun">' +
         cardHead('🎅', '산타 비밀 편지', '민국이 몫 · 패드에도 함께 떠요') +
         '<p class="help">민국이에게 보내는 산타 할아버지의 비밀 편지예요.<br>' +
@@ -5029,7 +5038,7 @@
           '<button type="button" class="btn btn-ghost btn-sm" data-act="santa-letter-hide">🙈 숨기기</button>' +
         '</div>' +
         '<p class="help" style="margin-top:8px">1편은 태권도·수영·수학 잘한 이야기, 2편은 엄마 아빠 말 잘 듣기·비밀 약속·손편지 답장 이야기예요.</p>' +
-      '</div>' +
+      '</div>' : '') +
 
       '<div class="card">' +
         cardHead('💾', '저장 방식', isFb ? 'Firebase 실시간 동기화' : '이 기기 저장') +
@@ -7129,7 +7138,18 @@
   function pkXmasOn() {
     return new Date().getMonth() === 11;    /* 0=1월 … 11=12월 */
   }
+  /* 🌅 2027 새해 테마 한정 새해 인사 — christmas2.js 장식 대신 newyear.js 와 함께 */
+  var PK_NEWYEAR_LINES = [
+    '새해 복 많이 받아! 🌅',
+    '2027년에도 같이 놀자! ⭐',
+    '해눁이 보러 가자! 🌅',
+    '새해 첫 별은 내 거야! ✨'
+  ];
+  function pkNewyearOn() {
+    return !!(window.DamoaTheme && window.DamoaTheme.isNewyear && window.DamoaTheme.isNewyear());
+  }
   function pkWithXmas(list) {
+    if (pkNewyearOn()) return list.concat(PK_NEWYEAR_LINES);   /* 🌅 새해 테마 — 크리스마스 대사 대신 새해 인사 */
     return pkXmasOn() ? list.concat(PK_XMAS_LINES) : list;
   }
   function pkPickLine(arr) {
@@ -8868,7 +8888,7 @@
      index.html 의 에셋 쿼리(?v=)와 아래 APP_ASSET_VERSION 은 항상 함께 올립니다.
      앱을 켜거나 다시 앞으로 가져오면 서버의 index.html 을 캐시 없이 한 번 받아 보고,
      최신 버전 번호가 지금 도는 버전보다 높으면 스스로 새로고침해 새 코드를 불러옵니다. */
-  var APP_ASSET_VERSION = 110;            /* index.html 의 ?v=110 과 같아야 합니다 */
+  var APP_ASSET_VERSION = 111;            /* index.html 의 ?v=111 과 같아야 합니다 */
   var UPDATE_CHECK_GAP = 60 * 1000;       /* 확인은 60초에 한 번만 */
   var UPDATE_GUARD_KEY = 'damoa:auto-reload';  /* 무한 새로고침 방지(세션당 1회) */
 
